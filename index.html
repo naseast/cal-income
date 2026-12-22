@@ -1,0 +1,3227 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบสรุปเคสและคำนวณรายได้ (Quick Summary &amp; Excel Sync)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonts: Kanit & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase SDK v11.6.1 (เชื่อมต่อโปรเจกต์ใหม่: new-cal-income แยกขาดจากโปรเจกต์เดิม 100%) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { initializeFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        try {
+            const fbApp = initializeApp({
+                apiKey: "AIzaSyCpeY2bTjaraeq1FcOl6MSrufMwuRt02a8",
+                authDomain: "new-cal-income.firebaseapp.com",
+                projectId: "new-cal-income",
+                storageBucket: "new-cal-income.firebasestorage.app",
+                messagingSenderId: "1048604195339",
+                appId: "1:1048604195339:web:f7174fc7918d2e6854a50e",
+                measurementId: "G-FBFK8KE5GD"
+            });
+            window.FirebaseRT = {
+                auth: getAuth(fbApp),
+                db: initializeFirestore(fbApp, { experimentalAutoDetectLongPolling: true }),
+                signInWithEmailAndPassword,
+                createUserWithEmailAndPassword,
+                signOut,
+                collection,
+                doc,
+                setDoc,
+                deleteDoc,
+                onSnapshot,
+                getDocs
+            };
+        } catch (err) {
+            console.error('Firebase init error:', err);
+        }
+    </script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Kanit', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        ntl: {
+                            blue: '#00337C',
+                            dark: '#002255',
+                            light: '#EBF2FF',
+                            orange: '#F36F21',
+                            orangeDark: '#D95A0E',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Kanit', 'Inter', sans-serif; background-color: #f1f5f9; }
+        .card-shadow { box-shadow: 0 4px 24px -4px rgba(0, 51, 124, 0.08); }
+        .preview-paper {
+            background: linear-gradient(180deg, #0f172a 0%, #002255 100%);
+            box-shadow: 0 12px 32px -8px rgba(0, 34, 85, 0.35);
+        }
+        @keyframes pulse-fast { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+        .animate-pulse-fast { animation: pulse-fast 1s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        /* Clean thin scrollbars */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- ==================== AUTH / LOGIN OVERLAY ==================== -->
+    <div id="auth-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-slate-950 via-ntl-dark to-ntl-blue p-4 overflow-y-auto">
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/20">
+            <div class="bg-gradient-to-r from-ntl-dark to-ntl-blue px-6 py-7 text-center text-white relative">
+                <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-ntl-orange flex items-center justify-center shadow-lg">
+                    <i data-lucide="file-text" class="w-8 h-8 text-white"></i>
+                </div>
+                <div class="inline-flex items-center gap-1.5 bg-white/15 border border-white/25 rounded-full px-3 py-0.5 text-[11px] font-medium mb-2">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span> โปรเจกต์แยกเฉพาะ • Quick Summary v1.1-RT
+                </div>
+                <h1 class="text-xl font-bold tracking-wide">ระบบสรุปเคสและคำนวณรายได้</h1>
+                <p class="text-xs text-blue-100 mt-1">สรุปส่งงานแบบกระชับ • คำนวณสูตร Excel • ซิงก์มือถือ Real-time</p>
+            </div>
+
+            <div class="p-6 space-y-4">
+                <div class="rounded-2xl bg-blue-50 border border-blue-100 px-3.5 py-2.5 text-[11px] text-ntl-blue leading-relaxed">
+                    <strong>สมัครและเข้าสู่ระบบด้วยชื่อผู้ใช้ (Username)</strong> ไม่ต้องใช้อีเมลจริงครับ! ข้อมูลแยกเก็บในห้องข้อมูล (<code>summary_cases</code>) ไม่ปนกับโปรเจกต์เดิมครับ
+                </div>
+
+                <!-- Toggle Login / Register -->
+                <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-2xl text-sm font-semibold">
+                    <button type="button" id="tab-login" onclick="switchAuthTab('login')" class="py-2.5 rounded-xl bg-white text-ntl-blue shadow-sm transition">เข้าสู่ระบบ</button>
+                    <button type="button" id="tab-register" onclick="switchAuthTab('register')" class="py-2.5 rounded-xl text-slate-500 hover:text-slate-700 transition">สมัครสมาชิกใหม่</button>
+                </div>
+
+                <!-- Error Box -->
+                <div id="auth-error" class="hidden rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700 font-medium"></div>
+
+                <form id="auth-form" onsubmit="handleAuthSubmit(event)" autocomplete="off" class="space-y-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อผู้ใช้ (Username) — ไม่ต้องใช้อีเมล</label>
+                        <input id="auth-username" type="text" required autocomplete="off" placeholder="เช่น ntl01, somchai" class="w-full rounded-2xl border border-slate-300 px-4 py-2.5 text-sm focus:border-ntl-blue focus:ring-2 focus:ring-ntl-blue/20 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่าน (Password)</label>
+                        <input id="auth-password" type="password" required minlength="6" autocomplete="new-password" oninput="updatePasswordRulesUI()" placeholder="••••••••" class="w-full rounded-2xl border border-slate-300 px-4 py-2.5 text-sm focus:border-ntl-blue focus:ring-2 focus:ring-ntl-blue/20 outline-none">
+                        <!-- Real-time Password Rules Checklist (แสดงเฉพาะตอนสมัครสมาชิกใหม่) -->
+                        <div id="auth-pw-rules" class="hidden mt-2 rounded-2xl bg-slate-50 border border-slate-200 p-3 text-[11px] space-y-1">
+                            <p class="font-semibold text-slate-700 mb-1">เงื่อนไขรหัสผ่าน (ตอนสมัครสมาชิก):</p>
+                            <div id="pw-rule-len" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ขั้นต่ำ 8 ตัวอักษร (แนะนำ 8–12 ตัวขึ้นไป)</div>
+                            <div id="pw-rule-upper" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ตัวพิมพ์ใหญ่ (A–Z) อย่างน้อย 1 ตัว</div>
+                            <div id="pw-rule-lower" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ตัวพิมพ์เล็ก (a–z) อย่างน้อย 1 ตัว</div>
+                            <div id="pw-rule-num" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ตัวเลข (0–9) อย่างน้อย 1 ตัว</div>
+                            <div id="pw-rule-special" class="flex items-center gap-1.5 text-slate-500"><span>○</span> อักขระพิเศษ (เช่น ! @ # $ % &amp; * _) อย่างน้อย 1 ตัว</div>
+                        </div>
+                    </div>
+                    <button id="auth-submit-btn" type="submit" class="w-full rounded-2xl bg-ntl-blue hover:bg-ntl-dark text-white font-semibold py-3 text-sm shadow-lg transition flex items-center justify-center gap-2">
+                        <span>เข้าสู่ระบบและซิงก์มือถือ</span>
+                    </button>
+                </form>
+
+                <div class="relative flex items-center justify-center">
+                    <div class="border-t border-slate-200 w-full"></div>
+                    <span class="bg-white px-3 text-[11px] text-slate-400 font-medium absolute">หรือ</span>
+                </div>
+
+                <button type="button" onclick="enterOfflineMode()" class="w-full rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold py-2.5 text-xs transition flex items-center justify-center gap-2">
+                    <i data-lucide="wifi-off" class="w-4 h-4"></i>
+                    <span>ใช้งานทันที (โหมดออฟไลน์ RAM Only ไม่ต้องล็อกอิน)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MAIN APP ==================== -->
+    <div id="main-app" class="hidden flex-col min-h-screen pb-20 lg:pb-6">
+        <!-- Sticky Top Header -->
+        <header class="sticky top-0 z-40 bg-gradient-to-r from-ntl-dark via-ntl-blue to-[#0044A3] text-white shadow-md">
+            <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-ntl-orange flex items-center justify-center shadow-inner shrink-0">
+                        <i data-lucide="file-text" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <h1 class="text-sm sm:text-base font-bold leading-tight">ระบบสรุปเคสและคำนวณรายได้</h1>
+                            <span class="text-[10px] font-semibold bg-white/15 border border-white/25 px-1.5 py-0.5 rounded-md">v1.1-RT</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span id="autolock-badge" class="inline-flex items-center gap-1 text-[10px] bg-amber-500/25 border border-amber-300/40 text-amber-100 px-2 py-0.5 rounded-full font-mono">
+                                ล็อก 5:00
+                            </span>
+                            <span id="header-sync-badge" class="inline-flex items-center gap-1 text-[10px] bg-emerald-500/30 border border-emerald-300/60 text-emerald-50 px-2 py-0.5 rounded-full font-semibold">
+                                พร้อมใช้งาน
+                            </span>
+                            <span id="header-user-email" class="text-[11px] text-blue-100/90 hidden md:inline">| โหมดออฟไลน์</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Header Action Buttons -->
+                <div class="flex items-center gap-1.5">
+                    <button type="button" id="btn-sync-cloud" onclick="manualCloudSync()" class="hidden items-center gap-1.5 bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold px-2.5 sm:px-3 py-2 rounded-xl transition">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">ซิงก์ Cloud</span>
+                    </button>
+                    <button type="button" id="btn-sync-diag" onclick="openSyncModal()" title="สถานะเชื่อมต่อมือถือ" class="hidden items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold p-2 sm:px-2.5 sm:py-2 rounded-xl transition">
+                        <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+                        <span class="hidden xl:inline">เช็กซิงก์</span>
+                    </button>
+                    <button type="button" onclick="openDailySummaryModal()" class="inline-flex items-center gap-1.5 bg-ntl-orange hover:bg-ntl-orangeDark text-white text-xs font-semibold px-2.5 sm:px-3 py-2 rounded-xl shadow transition">
+                        <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">สรุปทุกเคส</span>
+                    </button>
+                    <button type="button" onclick="lockAndWipe('ล็อกหน้าจอและล้างข้อมูลใน RAM เรียบร้อยแล้ว')" title="ล็อกหน้าจอทันที" class="inline-flex items-center justify-center bg-rose-500/85 hover:bg-rose-600 text-white p-2 rounded-xl transition">
+                        <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" onclick="handleLogout()" title="ออกจากระบบ" class="inline-flex items-center justify-center bg-white/15 hover:bg-white/25 text-white p-2 rounded-xl transition">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mobile Tab Switcher (Only visible < lg) -->
+            <div class="lg:hidden px-3 pb-2.5">
+                <div class="grid grid-cols-3 gap-1 bg-black/20 p-1 rounded-2xl text-xs font-semibold">
+                    <button type="button" id="mtab-list" onclick="switchMobileTab('list')" class="py-2 rounded-xl text-blue-100 transition flex items-center justify-center gap-1">
+                        <i data-lucide="folder" class="w-3.5 h-3.5"></i>
+                        <span>เคส (<span id="mtab-count">0</span>)</span>
+                    </button>
+                    <button type="button" id="mtab-form" onclick="switchMobileTab('form')" class="py-2 rounded-xl bg-white text-ntl-blue shadow-sm transition flex items-center justify-center gap-1">
+                        <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                        <span>กรอก &amp; คำนวณ</span>
+                    </button>
+                    <button type="button" id="mtab-preview" onclick="switchMobileTab('preview')" class="py-2 rounded-xl text-blue-100 transition flex items-center justify-center gap-1">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                        <span>สรุปส่งงาน</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Workspace Grid -->
+        <main class="max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 items-start">
+
+            <!-- ========== COLUMN 1: CASE LIST (Desktop: 3 cols) ========== -->
+            <aside id="col-list" class="hidden lg:block lg:col-span-3 space-y-3 lg:sticky lg:top-20">
+                <div class="bg-white rounded-3xl p-4 card-shadow border border-slate-100 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-sm font-bold text-ntl-blue flex items-center gap-1.5">
+                                <i data-lucide="folder-open" class="w-4 h-4 text-ntl-orange"></i> รายการเคสสรุป
+                            </h2>
+                            <p id="case-count-label" class="text-[11px] text-slate-500">แสดง 0 จาก 0 เคส</p>
+                        </div>
+                        <button type="button" onclick="createNewCase()" class="bg-ntl-blue hover:bg-ntl-dark text-white text-xs font-semibold px-3 py-2 rounded-xl shadow transition flex items-center gap-1 shrink-0">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> เคสใหม่
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <select id="filter-date" onchange="renderCaseList()" class="w-full rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs bg-slate-50 outline-none focus:border-ntl-blue">
+                            <option value="all">ทุกวันที่</option>
+                            <option value="today">เฉพาะวันนี้</option>
+                        </select>
+                        <input id="filter-search" oninput="renderCaseList()" type="text" autocomplete="off" placeholder="ค้นหาชื่อ..." class="w-full rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs bg-slate-50 outline-none focus:border-ntl-blue">
+                    </div>
+
+                    <div id="case-list-container" class="space-y-2 max-h-[calc(100vh-270px)] overflow-y-auto pr-1"></div>
+                </div>
+            </aside>
+
+            <!-- ========== COLUMN 2: FORM + EXCEL + REMARKS (Desktop: 5 cols) ========== -->
+            <section id="col-form" class="lg:col-span-5 space-y-4">
+
+                <!-- Card A: Core Summary Information -->
+                <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-100 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-sm font-bold text-ntl-blue flex items-center gap-1.5">
+                                <i data-lucide="user-check" class="w-4 h-4 text-ntl-orange"></i> ข้อมูลสรุปเคส
+                            </h2>
+                            <label class="inline-flex items-center gap-1 bg-slate-100 px-2.5 py-1 rounded-xl text-[11px] font-semibold text-slate-700">
+                                <i data-lucide="calendar" class="w-3 h-3 text-ntl-blue"></i>
+                                <input id="case-date" type="date" onchange="handleCoreChange()" class="bg-transparent outline-none text-[11px] font-semibold">
+                            </label>
+                        </div>
+                        <button type="button" onclick="openDeleteModal()" class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 rounded-xl transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> ลบเคสนี้
+                        </button>
+                    </div>
+
+                    <!-- Name & Lastname -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อ</label>
+                            <input id="case-firstName" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="เช่น สมชาย" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-ntl-blue focus:ring-2 focus:ring-ntl-blue/15 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">นามสกุล</label>
+                            <input id="case-lastName" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="เช่น ใจดี" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-ntl-blue focus:ring-2 focus:ring-ntl-blue/15 outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Customer Type (Segmented Toggle) & Product -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ประเภทลูกค้า</label>
+                            <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl gap-1">
+                                <button type="button" id="btn-cust-new" onclick="setCustomerType('ลูกค้าใหม่')" class="py-1.5 rounded-lg text-xs font-semibold bg-ntl-blue text-white shadow-sm transition">ลูกค้าใหม่</button>
+                                <button type="button" id="btn-cust-old" onclick="setCustomerType('ลูกค้าเก่า')" class="py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-800 transition">ลูกค้าเก่า</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Product (ผลิตภัณฑ์)</label>
+                            <select id="case-product" onchange="handleProductChange()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:border-ntl-blue outline-none">
+                                <option value="Product 20 (ซื้อขาย)">Product 20 (ซื้อขาย)</option>
+                                <option value="Product 65 (จำนำ)">Product 65 (จำนำ)</option>
+                                <option value="Product 65 (รีไฟแนนซ์)">Product 65 (รีไฟแนนซ์)</option>
+                                <option value="อื่นๆ">อื่นๆ (ระบุเอง)</option>
+                            </select>
+                            <input id="case-product-custom" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="ระบุ Product..." class="hidden mt-1.5 w-full rounded-xl border border-amber-300 px-3 py-1.5 text-xs bg-white outline-none focus:border-amber-500">
+                        </div>
+                    </div>
+
+                    <!-- Employment Status (Exact 22 Options from Form) & Position -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">สถานภาพการทำงานและรายได้</label>
+                            <select id="case-empStatus" onchange="handleEmpStatusChange()" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs sm:text-sm bg-white focus:border-ntl-blue outline-none">
+                                <option value="">-- เลือกสถานภาพการทำงาน --</option>
+                                <option value="เจ้าของกิจการ-มีทะเบียนการค้า">เจ้าของกิจการ-มีทะเบียนการค้า</option>
+                                <option value="เจ้าของกิจการ-ไม่มีทะเบียนการค้า">เจ้าของกิจการ-ไม่มีทะเบียนการค้า</option>
+                                <option value="เกษตรกร">เกษตรกร</option>
+                                <option value="ก่อสร้างรายย่อย">ก่อสร้างรายย่อย</option>
+                                <option value="ทหาร, ตำรวจ">ทหาร, ตำรวจ</option>
+                                <option value="นัก น.ส.พ., ทนาย">นัก น.ส.พ., ทนาย</option>
+                                <option value="นักการเมือง">นักการเมือง</option>
+                                <option value="เจ้าหน้าที่สรรพากร, เจ้าหน้าที่ สคบ.">เจ้าหน้าที่สรรพากร, เจ้าหน้าที่ สคบ.</option>
+                                <option value="จักรยานยนต์รับจ้าง">จักรยานยนต์รับจ้าง</option>
+                                <option value="หาบเร่-แผงลอย">หาบเร่-แผงลอย</option>
+                                <option value="ลูกจ้างชั่วคราว, พนง.ใน line ผลิต, ลูกจ้างตามงบประมาณ">ลูกจ้างชั่วคราว, พนง.ใน line ผลิต, ลูกจ้างตามงบประมาณ</option>
+                                <option value="พนักงานส่งเอกสาร, แม่บ้านทำความสะอาด">พนักงานส่งเอกสาร, แม่บ้านทำความสะอาด</option>
+                                <option value="คนขับแท็กซี่">คนขับแท็กซี่</option>
+                                <option value="ข้าราชการ">ข้าราชการ</option>
+                                <option value="พนักงานรัฐวิสาหกิจ">พนักงานรัฐวิสาหกิจ</option>
+                                <option value="เกษียณราชการ/รัฐวิสาหกิจ(เฉพาะรับบำนาญ)">เกษียณราชการ/รัฐวิสาหกิจ(เฉพาะรับบำนาญ)</option>
+                                <option value="พนักงานเอกชน">พนักงานเอกชน</option>
+                                <option value="แพทย์, ทันตแพทย์, สัตวแพทย์, วิศวกร, สถาปัตย์">แพทย์, ทันตแพทย์, สัตวแพทย์, วิศวกร, สถาปัตย์</option>
+                                <option value="ศาล, อัยการ">ศาล, อัยการ</option>
+                                <option value="ลูกจ้างทั่วไป">ลูกจ้างทั่วไป</option>
+                                <option value="พ่อบ้าน/แม่บ้าน">พ่อบ้าน/แม่บ้าน</option>
+                                <option value="อาชีพ อื่นๆ (ระบุ)">อาชีพ อื่นๆ (ระบุ)</option>
+                            </select>
+                            <input id="case-empStatus-custom" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="ระบุอาชีพอื่นๆ..." class="hidden mt-1.5 w-full rounded-xl border border-amber-300 px-3 py-1.5 text-xs bg-white outline-none focus:border-amber-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ตำแหน่งงาน</label>
+                            <input id="case-position" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="เช่น ช่างเทคนิค, พนักงานขาย" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-ntl-blue outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Primary Income on Application Form + Instant Match Banner -->
+                    <div class="rounded-2xl border-2 border-blue-200 bg-blue-50/50 p-3.5 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label class="text-xs font-bold text-ntl-blue flex items-center gap-1.5">
+                                <i data-lucide="banknote" class="w-4 h-4 text-ntl-orange"></i> รายได้หลัก (ตามใบแอป)
+                            </label>
+                            <select id="case-matchOverride" onchange="handleCoreChange()" class="rounded-lg border border-blue-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 outline-none">
+                                <option value="auto">เทียบอัตโนมัติ (Excel)</option>
+                                <option value="match">บังคับ: ตรงกับที่คำนวณ</option>
+                                <option value="mismatch">บังคับ: ไม่ตรงกับที่คำนวณ</option>
+                            </select>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                            <div class="relative flex-1">
+                                <input id="case-appIncome" type="number" oninput="handleCoreChange()" placeholder="กรอกรายได้หลักในใบแอป (บาท)" class="w-full rounded-xl border border-slate-300 pl-3 pr-10 py-2 text-sm font-bold text-ntl-dark bg-white focus:border-ntl-blue outline-none">
+                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">บาท</span>
+                            </div>
+                            <button type="button" onclick="useCalculatedIncome()" title="ดึงยอดที่คำนวณได้มาใส่ในช่องรายได้หลัก" class="shrink-0 text-[11px] font-semibold bg-white hover:bg-blue-50 border border-blue-300 text-ntl-blue px-3 py-2 rounded-xl transition">
+                                ดึงยอด Excel ↑
+                            </button>
+                        </div>
+
+                        <!-- Live Match Result Banner -->
+                        <div id="match-result-banner" class="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-600">
+                            <span>รอเปรียบเทียบกับสูตรคำนวณ Excel ด้านล่าง</span>
+                            <span id="match-tolerance-wrap" class="inline-flex items-center gap-1 text-[10px] font-normal text-slate-500">
+                                ค่าคลาดเคลื่อนได้:
+                                <select id="case-tolerance" onchange="handleCoreChange()" class="bg-white border border-slate-300 rounded px-1 py-0.5 text-[10px] font-semibold outline-none">
+                                    <option value="1">±1 บ.</option>
+                                    <option value="10">±10 บ.</option>
+                                    <option value="50">±50 บ.</option>
+                                    <option value="100">±100 บ.</option>
+                                </select>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Collapsible Optional Details (Contract No, Grade/NCB, Company Check) -->
+                    <details class="group rounded-2xl border border-slate-200 bg-slate-50/70">
+                        <summary class="cursor-pointer list-none px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-600 hover:text-ntl-blue">
+                            <span class="flex items-center gap-1.5">
+                                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> ข้อมูลเสริม (เลขสัญญา / เกรด / NCB / เช็กบริษัท)
+                            </span>
+                            <i data-lucide="chevron-down" class="w-4 h-4 transition group-open:rotate-180"></i>
+                        </summary>
+                        <div class="px-3.5 pb-3.5 pt-1 space-y-2.5 border-t border-slate-200/70">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <input id="case-contractNo" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="เลขสัญญา (ถ้ามี)" class="col-span-2 sm:col-span-1 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white outline-none">
+                                <select id="case-grade" onchange="handleCoreChange()" class="rounded-xl border border-slate-300 px-2 py-1.5 text-xs bg-white outline-none">
+                                    <option value="B00">B00 (ใหม่)</option>
+                                    <option value="B01">B01</option>
+                                    <option value="B02">B02</option>
+                                    <option value="B03">B03</option>
+                                    <option value="B04">B04</option>
+                                    <option value="B05">B05</option>
+                                </select>
+                                <select id="case-ncbCode" onchange="handleCoreChange()" class="rounded-xl border border-slate-300 px-2 py-1.5 text-xs bg-white outline-none">
+                                    <option value="">NCB -</option>
+                                    <option value="A">A</option>
+                                    <option value="U">U</option>
+                                    <option value="L">L</option>
+                                </select>
+                                <select id="case-ncbLevel" onchange="handleCoreChange()" class="rounded-xl border border-slate-300 px-2 py-1.5 text-xs bg-white outline-none">
+                                    <option value="">ระดับ -</option>
+                                    <option value="00">00</option>
+                                    <option value="01">01</option>
+                                    <option value="02">02</option>
+                                    <option value="03">03</option>
+                                    <option value="04">04</option>
+                                    <option value="05">05</option>
+                                </select>
+                            </div>
+                            <div class="flex flex-col sm:flex-row gap-1.5">
+                                <input id="case-company" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="ชื่อบริษัท / ร้านค้า (กดเช็กทันที)" class="flex-1 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs bg-white outline-none">
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <button type="button" onclick="checkCompanyExternal('dbd')" class="px-2 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">DBD</button>
+                                    <button type="button" onclick="checkCompanyExternal('dataforthai')" class="px-2 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-semibold">Dataforthai</button>
+                                    <button type="button" onclick="checkCompanyExternal('google')" class="px-2 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-semibold">Google</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+
+                <!-- Card B: Exact Excel Income Calculator -->
+                <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-100 space-y-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-sm font-bold text-ntl-blue flex items-center gap-1.5">
+                            <i data-lucide="calculator" class="w-4 h-4 text-ntl-orange"></i> คำนวณรายได้ตรวจสอบ (สูตร Excel)
+                        </h2>
+                        <span id="calc-source-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">ยังไม่กรอก</span>
+                    </div>
+
+                    <!-- Income Method Tabs -->
+                    <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-2xl text-[11px] sm:text-xs font-semibold">
+                        <button type="button" id="btab-payslip" onclick="switchBorrowerTab('payslip')" class="py-2 px-1.5 rounded-xl bg-white text-ntl-blue shadow-sm transition">1. สลิปเงินเดือน</button>
+                        <button type="button" id="btab-stmt" onclick="switchBorrowerTab('stmt')" class="py-2 px-1.5 rounded-xl text-slate-500 transition">2. Statement</button>
+                        <button type="button" id="btab-est" onclick="switchBorrowerTab('est')" class="py-2 px-1.5 rounded-xl text-slate-500 transition">3. ประเมินรายได้</button>
+                    </div>
+
+                    <!-- Panel 1: Payslip (6 steps Excel, subtracting อื่นๆ 100% in Step 1) -->
+                    <div id="bpanel-payslip" class="space-y-2.5 bg-blue-50/50 border border-blue-100 rounded-2xl p-3.5">
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">รวมรายได้ (ก่อนหัก)</label>
+                                <input id="b-ps-total" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-ntl-blue">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">ฐานเงินเดือน</label>
+                                <input id="b-ps-base" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-ntl-blue">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">โบนัส (ถ้ามี)</label>
+                                <input id="b-ps-bonus" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-ntl-blue">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">เงินได้สุทธิ (รับจริง)</label>
+                                <input id="b-ps-net" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-ntl-blue">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 pt-1.5 border-t border-blue-100">
+                            <div>
+                                <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">อื่นๆ (คิด 50%)</label>
+                                <input id="b-ps-other50" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-amber-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-amber-500">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-emerald-800 mb-0.5">อื่นๆ (100% — ลบขั้นที่ 1)</label>
+                                <input id="b-ps-other100" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-emerald-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-emerald-500">
+                            </div>
+                        </div>
+                        <div id="b-ps-steps" class="text-[11px] text-slate-600 bg-white rounded-xl p-2.5 border border-blue-100 space-y-0.5 leading-relaxed"></div>
+                    </div>
+
+                    <!-- Panel 2: Statement (6 Months + 5 steps Spike Excel) -->
+                    <div id="bpanel-stmt" class="hidden space-y-2.5 bg-indigo-50/50 border border-indigo-100 rounded-2xl p-3.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold text-indigo-900">ยอดเข้า Statement 6 เดือน</span>
+                            <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-800 bg-white px-2.5 py-1 rounded-xl border border-indigo-200 cursor-pointer">
+                                <input id="b-st-hasSpike" type="checkbox" onchange="handleIncomeChange()" class="w-3.5 h-3.5 accent-indigo-600 rounded">
+                                มียอดโดด (สูตร 5 ขั้นตอน)
+                            </label>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">เดือนที่ 1</label>
+                                <input id="b-st-m1" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">เดือนที่ 2</label>
+                                <input id="b-st-m2" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">เดือนที่ 3</label>
+                                <input id="b-st-m3" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">เดือนที่ 4</label>
+                                <input id="b-st-m4" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">เดือนที่ 5</label>
+                                <input id="b-st-m5" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">เดือนที่ 6</label>
+                                <input id="b-st-m6" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none focus:border-indigo-500">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 pt-1.5 border-t border-indigo-100">
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">% คิดรายได้</label>
+                                <input id="b-st-pct" type="number" oninput="handleIncomeChange()" value="100" placeholder="100" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">อื่นๆ (50%)</label>
+                                <input id="b-st-other50" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-amber-300 px-2.5 py-1.5 text-sm bg-white outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-emerald-800 mb-0.5">อื่นๆ (100%)</label>
+                                <input id="b-st-other100" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-emerald-300 px-2.5 py-1.5 text-sm bg-white outline-none">
+                            </div>
+                        </div>
+                        <div id="b-st-steps" class="text-[11px] text-slate-600 bg-white rounded-xl p-2.5 border border-indigo-100 space-y-0.5 leading-relaxed"></div>
+                    </div>
+
+                    <!-- Panel 3: Estimate -->
+                    <div id="bpanel-est" class="hidden space-y-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div>
+                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">ประเมินรายได้หลัก</label>
+                                <input id="b-est-main" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">อื่นๆ (คิด 50%)</label>
+                                <input id="b-est-other50" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-amber-300 px-2.5 py-1.5 text-sm bg-white outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold text-emerald-800 mb-0.5">อื่นๆ (คิด 100%)</label>
+                                <input id="b-est-other100" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-emerald-300 px-2.5 py-1.5 text-sm bg-white outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Calculated Total Bar -->
+                    <div class="bg-ntl-light border border-blue-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <div>
+                            <p class="text-[10px] font-semibold text-ntl-blue">ยอดคำนวณผู้กู้ (Excel)</p>
+                            <p id="calc-borrower-display" class="text-lg font-bold text-ntl-dark leading-tight">0 บาท</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-[10px] font-semibold text-slate-500">รวมผู้ค้ำ (ถ้ามี)</p>
+                            <p id="calc-total-display" class="text-sm font-bold text-emerald-700 leading-tight">0 บาท</p>
+                        </div>
+                    </div>
+
+                    <!-- Optional Guarantor & RI Accordion -->
+                    <details class="group rounded-2xl border border-slate-200 bg-slate-50/70">
+                        <summary class="cursor-pointer list-none px-3.5 py-2 flex items-center justify-between text-xs font-semibold text-slate-600 hover:text-ntl-blue">
+                            <span>+ รายได้ผู้ค้ำประกัน &amp; คำนวณ RI (เพิ่มเติม)</span>
+                            <i data-lucide="chevron-down" class="w-4 h-4 transition group-open:rotate-180"></i>
+                        </summary>
+                        <div class="px-3.5 pb-3 pt-2 space-y-3 border-t border-slate-200/70">
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                                        <input id="g-enable" type="checkbox" onchange="handleIncomeChange()" class="w-4 h-4 accent-ntl-blue rounded">
+                                        มีรายได้ผู้ค้ำ
+                                    </label>
+                                    <select id="g-pct" onchange="handleIncomeChange()" class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] bg-white outline-none">
+                                        <option value="0.5">คิด 50%</option>
+                                        <option value="1">คิด 100%</option>
+                                    </select>
+                                </div>
+                                <div id="g-panel-inputs" class="hidden grid grid-cols-3 gap-2">
+                                    <input id="g-inc-main" type="number" oninput="handleIncomeChange()" placeholder="หลัก" class="rounded-lg border border-slate-300 px-2 py-1 text-xs bg-white outline-none">
+                                    <input id="g-inc-other50" type="number" oninput="handleIncomeChange()" placeholder="อื่นๆ 50%" class="rounded-lg border border-amber-300 px-2 py-1 text-xs bg-white outline-none">
+                                    <input id="g-inc-other100" type="number" oninput="handleIncomeChange()" placeholder="อื่นๆ 100%" class="rounded-lg border border-emerald-300 px-2 py-1 text-xs bg-white outline-none">
+                                </div>
+                            </div>
+                            <div class="pt-2 border-t border-slate-200/70 space-y-2">
+                                <label class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 cursor-pointer">
+                                    <input id="ri-enable" type="checkbox" onchange="handleIncomeChange()" class="w-4 h-4 accent-emerald-600 rounded">
+                                    คำนวณ RI คงเหลือสุทธิ
+                                </label>
+                                <div id="ri-inputs" class="hidden grid grid-cols-2 gap-2">
+                                    <input id="ri-expense" type="number" oninput="handleIncomeChange()" placeholder="ค่าใช้จ่าย/เดือน" class="rounded-lg border border-emerald-300 px-2 py-1 text-xs bg-white outline-none">
+                                    <input id="ri-debt" type="number" oninput="handleIncomeChange()" placeholder="ภาระหนี้/เดือน" class="rounded-lg border border-emerald-300 px-2 py-1 text-xs bg-white outline-none">
+                                </div>
+                                <p id="ri-display" class="text-[11px] font-semibold text-emerald-800 hidden"></p>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+
+                <!-- Card B2: Explanation Letter Image Summarizer (แนบภาพหนังสือชี้แจง → สรุปคีย์เวิร์ดด้วย AI) -->
+                <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-indigo-100 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <h2 class="text-sm font-bold text-ntl-blue flex items-center gap-1.5">
+                                <i data-lucide="scan-text" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                                <span>สรุปหนังสือชี้แจงเป็นคีย์เวิร์ด (แนบภาพ)</span>
+                            </h2>
+                            <p class="text-[11px] text-slate-500 mt-0.5">ภาพอยู่ใน RAM ชั่วคราวเท่านั้น (ไม่บันทึกขึ้น Cloud) • กดล้างได้ทันที</p>
+                        </div>
+                        <span id="letter-count-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">0/4 ภาพ</span>
+                    </div>
+
+                    <!-- Dropzone / File Picker / Paste Support -->
+                    <div id="letter-dropzone" onclick="document.getElementById('letter-file-input').click()" class="cursor-pointer rounded-2xl border-2 border-dashed border-indigo-200 hover:border-indigo-400 bg-indigo-50/40 hover:bg-indigo-50/80 transition p-4 text-center space-y-1.5">
+                        <input id="letter-file-input" type="file" accept="image/*" multiple onchange="handleLetterFilesSelected(event)" class="hidden">
+                        <div class="w-10 h-10 mx-auto rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                            <i data-lucide="image-plus" class="w-5 h-5"></i>
+                        </div>
+                        <p class="text-xs font-bold text-slate-700">แตะเพื่อแนบภาพ / ถ่ายรูปหนังสือชี้แจง</p>
+                        <p class="text-[11px] text-slate-500">รองรับ JPG/PNG สูงสุด 4 ภาพ • ลากวาง หรือกด <span class="font-semibold text-indigo-700">Ctrl+V</span> วางภาพแคปหน้าจอได้ทันที</p>
+                    </div>
+
+                    <!-- Attached Image Thumbnails -->
+                    <div id="letter-preview-wrap" class="hidden space-y-2.5">
+                        <div id="letter-thumbs-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+                        <!-- Mode & Optional Focus -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl gap-1 text-[11px] font-semibold">
+                                <button type="button" id="letter-mode-keywords" onclick="setLetterSummaryMode('keywords')" class="py-1.5 rounded-lg bg-white text-indigo-700 shadow-sm transition">คีย์เวิร์ดสั้นๆ</button>
+                                <button type="button" id="letter-mode-detail" onclick="setLetterSummaryMode('detail')" class="py-1.5 rounded-lg text-slate-500 hover:text-slate-700 transition">สรุปแยกประเด็น</button>
+                            </div>
+                            <input id="letter-focus-input" type="text" autocomplete="off" placeholder="เน้นหัวข้อ (ไม่ใส่ก็ได้) เช่น สาเหตุค้างชำระ" class="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white outline-none focus:border-indigo-500">
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" id="letter-analyze-btn" onclick="analyzeLetterImages()" class="flex-1 min-w-[180px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-3 text-xs sm:text-sm shadow transition flex items-center justify-center gap-1.5 active:scale-[0.99]">
+                                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                                <span>สรุปเป็นคีย์เวิร์ด (AI)</span>
+                            </button>
+                            <button type="button" onclick="clearLetterAttachments(true)" class="rounded-xl border border-slate-300 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-600 text-slate-600 font-semibold py-2.5 px-3 text-xs transition flex items-center justify-center gap-1">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                <span>ล้างภาพ</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Loading Indicator -->
+                    <div id="letter-loading-box" class="hidden rounded-2xl bg-indigo-50 border border-indigo-200 px-3.5 py-3 flex items-center gap-3 text-xs text-indigo-800 font-semibold">
+                        <div class="w-5 h-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
+                        <span>กำลังอ่านข้อความจากหนังสือชี้แจงและสรุปเป็นคีย์เวิร์ด...</span>
+                    </div>
+
+                    <!-- Inline Error Box -->
+                    <div id="letter-error-box" class="hidden rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 font-medium leading-relaxed"></div>
+
+                    <!-- AI Extracted Result Box -->
+                    <div id="letter-result-box" class="hidden rounded-2xl bg-slate-50 border border-indigo-200 p-3.5 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span id="letter-doc-type" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">หนังสือชี้แจง</span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="copyLetterKeywords()" class="text-[11px] font-semibold bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 px-2.5 py-1 rounded-lg transition">คัดลอก</button>
+                                <button type="button" onclick="addAllLetterKeywordsToRemarks()" class="text-[11px] font-bold bg-ntl-orange hover:bg-ntl-orangeDark text-white px-2.5 py-1 rounded-lg shadow-sm transition">+ ใส่ทั้งหมดลงหมายเหตุ</button>
+                            </div>
+                        </div>
+
+                        <p id="letter-short-summary" class="text-xs text-slate-700 bg-white rounded-xl border border-slate-200 px-3 py-2 leading-relaxed"></p>
+
+                        <div class="space-y-1.5">
+                            <p class="text-[11px] font-semibold text-slate-500">แตะคีย์เวิร์ดเพื่อเพิ่มลงในหมายเหตุ (เรียงข้อให้อัตโนมัติ):</p>
+                            <div id="letter-keywords-container" class="flex flex-wrap gap-1.5"></div>
+                        </div>
+
+                        <div id="letter-warnings-wrap" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-2.5 space-y-1.5">
+                            <p class="text-[11px] font-bold text-amber-800 flex items-center gap-1">
+                                <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> ข้อควรสังเกต / จุดที่ควรตรวจเพิ่ม
+                            </p>
+                            <div id="letter-warnings-list" class="flex flex-wrap gap-1.5"></div>
+                        </div>
+                    </div>
+
+                    <!-- Optional Custom API Key for Standalone Deployments (e.g., GitHub Pages) -->
+                    <details class="group rounded-xl border border-slate-200 bg-slate-50/70">
+                        <summary class="cursor-pointer list-none px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-slate-500 hover:text-indigo-700">
+                            <span>ตั้งค่า Gemini API Key (เฉพาะกรณีเปิดนอกหน้า Preview เช่น GitHub Pages)</span>
+                            <i data-lucide="chevron-down" class="w-3.5 h-3.5 transition group-open:rotate-180"></i>
+                        </summary>
+                        <div class="px-3 pb-2.5 pt-1 border-t border-slate-200/70 space-y-1">
+                            <input id="ai-custom-key" type="password" autocomplete="new-password" placeholder="เว้นว่างได้เมื่อใช้งานในหน้า Preview (เก็บใน RAM ชั่วคราวเท่านั้น)" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] bg-white outline-none focus:border-indigo-500">
+                            <p class="text-[10px] text-slate-400">คีย์จะถูกล้างทันทีเมื่อล็อกหน้าจอหรือออกจากระบบ ไม่ถูกบันทึกค้างลงเครื่อง</p>
+                        </div>
+                    </details>
+                </div>
+
+                <!-- Card C: Numbered Remarks Builder (หมายเหตุ 1. 2. 3. ...) -->
+                <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-100 space-y-3">
+                    <!-- Document Checklist (Auto-generated by Product) -->
+                    <div id="doc-checklist-section" class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-xs sm:text-sm font-bold text-emerald-900 flex items-center gap-1.5">
+                                <i data-lucide="check-square" class="w-4 h-4 text-emerald-600"></i>
+                                <span>ติ๊กเช็คเอกสาร (<span id="doc-checklist-product-label">Product 20 (ซื้อขาย)</span>)</span>
+                            </h3>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="toggleAllDocs(true)" class="text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg transition">ติ๊กครบทั้งหมด</button>
+                                <button type="button" onclick="toggleAllDocs(false)" class="text-[11px] font-semibold bg-white hover:bg-slate-100 border border-slate-300 text-slate-600 px-2 py-1 rounded-lg transition">ล้าง</button>
+                            </div>
+                        </div>
+                        <div id="doc-checklist-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
+                        <div id="doc-checklist-status" class="text-[11px] font-semibold rounded-xl px-3 py-1.5 bg-white border border-emerald-200 text-emerald-800">
+                            รอติ๊กเช็คเอกสาร
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                        <h2 class="text-sm font-bold text-ntl-blue flex items-center gap-1.5">
+                            <i data-lucide="list-ordered" class="w-4 h-4 text-ntl-orange"></i> หมายเหตุ (เรียงข้ออัตโนมัติ)
+                        </h2>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="clearEmptyOrAllRemarks()" class="text-[11px] font-semibold text-slate-500 hover:text-rose-600 px-2 py-1 rounded-lg transition">ล้างข้อ</button>
+                            <button type="button" onclick="addRemarkRow('')" class="bg-ntl-blue hover:bg-ntl-dark text-white text-xs font-semibold px-2.5 py-1.5 rounded-xl transition flex items-center gap-1">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่มข้อ
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Dynamic Quick Preset Chips (Auto-adjusted by Product) -->
+                    <div class="space-y-1.5">
+                        <p class="text-[11px] font-semibold text-slate-500">กดจิ้มข้อความด่วน (<span id="preset-product-label">Product 20 (ซื้อขาย)</span>):</p>
+                        <div id="remark-presets-container" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+
+                    <!-- Numbered Inputs -->
+                    <div id="remarks-list-container" class="space-y-2 pt-1"></div>
+                </div>
+            </section>
+
+            <!-- ========== COLUMN 3: LIVE SUMMARY PREVIEW (Desktop: 4 cols) ========== -->
+            <section id="col-preview" class="hidden lg:block lg:col-span-4 lg:sticky lg:top-20 space-y-3">
+                <div class="preview-paper rounded-3xl p-4 sm:p-5 text-white space-y-3.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-sm font-bold flex items-center gap-1.5">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-ntl-orange"></i> ตัวอย่างข้อความสรุปส่งงาน
+                            </h2>
+                            <p class="text-[11px] text-blue-200">อัปเดตสดอัตโนมัติ พร้อมคัดลอกส่ง LINE / แชทได้ทันที</p>
+                        </div>
+                        <span id="preview-mode-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/40 text-emerald-100 shrink-0">อัตโนมัติ</span>
+                    </div>
+
+                    <!-- Toggle Extra Lines -->
+                    <div class="flex flex-wrap gap-1.5 text-[11px]">
+                        <button type="button" id="opt-date" onclick="toggleSummaryOpt('date')" class="px-2.5 py-1 rounded-full border transition"></button>
+                        <button type="button" id="opt-grade" onclick="toggleSummaryOpt('grade')" class="px-2.5 py-1 rounded-full border transition"></button>
+                        <button type="button" id="opt-company" onclick="toggleSummaryOpt('company')" class="px-2.5 py-1 rounded-full border transition"></button>
+                        <button type="button" id="opt-excel" onclick="toggleSummaryOpt('excel')" class="px-2.5 py-1 rounded-full border transition"></button>
+                        <button type="button" id="opt-ri" onclick="toggleSummaryOpt('ri')" class="px-2.5 py-1 rounded-full border transition"></button>
+                        <button type="button" id="opt-docs" onclick="toggleSummaryOpt('docs')" class="px-2.5 py-1 rounded-full border transition"></button>
+                    </div>
+
+                    <!-- Live Editable Textarea -->
+                    <div class="relative">
+                        <textarea id="summary-preview-textarea" rows="11" oninput="handleManualSummaryEdit()" autocomplete="off" class="w-full rounded-2xl bg-white/95 text-slate-900 p-3.5 text-sm leading-relaxed font-sans shadow-inner outline-none focus:ring-2 focus:ring-ntl-orange resize-y"></textarea>
+                    </div>
+
+                    <!-- Manual Reset Helper -->
+                    <div id="manual-edit-notice" class="hidden flex items-center justify-between gap-2 bg-amber-500/20 border border-amber-300/40 rounded-xl px-3 py-1.5 text-[11px] text-amber-100">
+                        <span>กำลังใช้ข้อความที่แก้ไขเอง</span>
+                        <button type="button" onclick="resetSummaryToAuto()" class="underline font-bold hover:text-white">กลับไปอัปเดตอัตโนมัติ</button>
+                    </div>
+
+                    <!-- Big Copy Buttons -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button type="button" onclick="copyCurrentSummary()" class="sm:col-span-2 w-full rounded-2xl bg-ntl-orange hover:bg-ntl-orangeDark text-white font-bold py-3 text-sm shadow-lg transition flex items-center justify-center gap-2 active:scale-[0.99]">
+                            <i data-lucide="copy" class="w-4 h-4"></i> คัดลอกข้อความสรุปเคสนี้
+                        </button>
+                        <button type="button" onclick="createNewCase()" class="rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold py-2.5 transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> สร้างเคสต่อไป
+                        </button>
+                        <button type="button" onclick="openDailySummaryModal()" class="rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold py-2.5 transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i> รวมทุกเคสวันนี้
+                        </button>
+                    </div>
+
+                    <p class="text-[10px] text-blue-200/80 text-center">
+                        Auto-Mask ปกปิดเลขบัตร/บัญชี 10–13 หลักอัตโนมัติ • ล้าง Clipboard ใน 60 วิ
+                    </p>
+                </div>
+
+                <!-- Helpful Phone Sync Card -->
+                <div class="bg-white rounded-3xl p-4 card-shadow border border-slate-100 space-y-2">
+                    <h3 class="text-xs font-bold text-ntl-blue flex items-center gap-1.5">
+                        <i data-lucide="smartphone" class="w-4 h-4 text-emerald-600"></i> สถานะเชื่อมกับโทรศัพท์
+                    </h3>
+                    <p id="side-sync-detail" class="text-[11px] text-slate-600 leading-relaxed">
+                        เข้าสู่ระบบด้วยชื่อผู้ใช้ (Username) และรหัสผ่านเดียวกันทั้งคอมและมือถือ เพื่อซิงก์เคสสรุปแบบ Real-time ทันที
+                    </p>
+                </div>
+            </section>
+        </main>
+
+        <!-- Mobile Sticky Bottom Action Bar (< lg) -->
+        <div class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-3 py-2.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+            <div class="flex items-center justify-between gap-2 max-w-xl mx-auto">
+                <div class="min-w-0">
+                    <p id="mobile-bar-name" class="text-xs font-bold text-slate-800 truncate">เคสใหม่</p>
+                    <p id="mobile-bar-status" class="text-[11px] font-semibold text-slate-500 truncate">รอกรอกเทียบรายได้</p>
+                </div>
+                <button type="button" onclick="copyCurrentSummary()" class="shrink-0 bg-ntl-orange hover:bg-ntl-orangeDark text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow flex items-center gap-1.5 active:scale-95 transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> คัดลอกสรุป
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODALS ==================== -->
+    <!-- Custom Delete Confirmation Modal (No browser confirm()) -->
+    <div id="delete-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full shadow-2xl p-5 space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="trash-2" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-slate-800">ยืนยันการลบเคสนี้?</h3>
+                    <p id="delete-modal-desc" class="text-xs text-slate-500">หากซิงก์ Cloud อยู่ เคสนี้จะถูกลบทั้งในคอมและมือถือ</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">ยกเลิก</button>
+                <button type="button" onclick="confirmDeleteCurrentCase()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">ลบเคส</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Daily Summary Modal -->
+    <div id="daily-summary-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div class="bg-ntl-blue text-white px-5 py-4 flex items-center justify-between">
+                <h3 class="text-sm sm:text-base font-bold flex items-center gap-2"><i data-lucide="clipboard-list" class="w-5 h-5 text-ntl-orange"></i> สรุปรวมทุกเคส</h3>
+                <button type="button" onclick="closeDailySummaryModal()" class="p-1.5 rounded-lg hover:bg-white/15"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-4 overflow-y-auto flex-1 space-y-2.5">
+                <div class="flex items-center gap-2">
+                    <button type="button" id="daily-filter-today" onclick="renderDailySummaryContent('today')" class="px-3 py-1.5 rounded-xl bg-ntl-blue text-white text-xs font-semibold">เฉพาะวันนี้</button>
+                    <button type="button" id="daily-filter-all" onclick="renderDailySummaryContent('all')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold">ทุกเคสทั้งหมด</button>
+                </div>
+                <textarea id="daily-summary-textarea" rows="13" readonly class="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs sm:text-sm leading-relaxed outline-none"></textarea>
+            </div>
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+                <button type="button" onclick="closeDailySummaryModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">ปิด</button>
+                <button type="button" onclick="copyTextWithAutoClear(document.getElementById('daily-summary-textarea').value, 'คัดลอกสรุปรวมแล้ว (ล้างอัตโนมัติใน 60 วิ)')" class="px-4 py-2 rounded-xl bg-ntl-orange hover:bg-ntl-orangeDark text-white text-xs font-semibold">คัดลอกทั้งหมด</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sync Diagnostics Modal -->
+    <div id="sync-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden">
+            <div class="bg-ntl-dark text-white px-5 py-4 flex items-center justify-between">
+                <h3 class="text-sm font-bold flex items-center gap-2"><i data-lucide="smartphone" class="w-4 h-4 text-emerald-300"></i> ตรวจสอบการเชื่อมคอม ↔ โทรศัพท์</h3>
+                <button type="button" onclick="closeSyncModal()" class="p-1 rounded-lg hover:bg-white/15"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-5 space-y-3 text-xs text-slate-700">
+                <div id="sync-diag-box" class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-1.5 font-mono text-[11px] break-all"></div>
+                <div class="bg-blue-50 border border-blue-100 rounded-2xl p-3 text-[11px] text-ntl-blue leading-relaxed">
+                    <strong>วิธีเช็กให้ขึ้นตรงกันทั้ง 2 เครื่อง:</strong>
+                    <ol class="list-decimal ml-4 mt-1 space-y-0.5">
+                        <li>เปิดเว็บผ่าน Chrome / Safari โดยตรง (เลี่ยงเปิดในแชท LINE/Messenger)</li>
+                        <li>ล็อกอินด้วยชื่อผู้ใช้ (Username) และรหัสผ่านเดียวกัน เช็กค่า <b>UID</b> ต้องตรงกัน</li>
+                        <li>เวอร์ชันทั้ง 2 เครื่องต้องเป็น <b>v1.1-RT</b></li>
+                    </ol>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" onclick="forcePushAllToCloud()" class="flex-1 bg-ntl-blue hover:bg-ntl-dark text-white font-semibold py-2.5 rounded-xl transition">ดันเคสทั้งหมดขึ้น Cloud</button>
+                    <button type="button" onclick="manualCloudSync()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl transition">รีเฟรชซิงก์ทันที</button>
+                </div>
+                <button type="button" onclick="copyCurrentAppUrl()" class="w-full border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold py-2 rounded-xl transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="link" class="w-3.5 h-3.5"></i> คัดลอกลิงก์หน้านี้ส่งเข้ามือถือ
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Banner -->
+    <div id="toast-banner" class="hidden fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-[60] bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-2xl shadow-xl border border-white/10 max-w-[92vw] text-center"></div>
+
+    <script>
+        // ==================== CONSTANTS & PRESETS ====================
+        const APP_VERSION = 'v1.1-RT';
+        const FIRESTORE_SUBCOLLECTION = 'summary_cases'; // แยกจากโปรเจกต์เดิม ('cases') เพื่อไม่ชนกัน
+
+        const REMARK_PRESETS = {
+            common: [
+                'เอกสารครบถ้วน',
+                'รายได้ตรงกับสลิป/Statement',
+                'รายได้ไม่ตรงกับใบแอป รอตรวจสอบเพิ่ม',
+                'ยอดโดดใน Statement คำนวณเฉลี่ย 12 เดือนแล้ว',
+                'ราคาประเมินตรงกับ Rate Book',
+                'ราคาประเมินไม่ตรงกับ Rate Book',
+                'มีผู้ค้ำประกันร่วมพิจารณา',
+                'รอเช็กบริษัทเพิ่มเติม'
+            ],
+            'Product 20 (ซื้อขาย)': [
+                'ขาดใบแอป',
+                'ขาดใบขอโอนเงิน',
+                'ขาดบัตรประชาชน',
+                'ขาด Check List Fraud',
+                'ขาด Rate Book',
+                'ขาดเล่มรถ',
+                'ขาดรูปถ่ายรถ+คัทซี',
+                'ขาดภาพถ่ายขณะเซ็น'
+            ],
+            'Product 65 (จำนำ)': [
+                'ขาดใบแอป',
+                'ขาดใบขอโอนเงิน',
+                'ขาดบัตรประชาชน',
+                'ขาด Rate Book',
+                'ขาดเล่มรถ',
+                'ขาดรูปถ่ายรถ+คัทซี'
+            ],
+            'Product 65 (รีไฟแนนซ์)': [
+                'ขาดใบแอป',
+                'ขาดใบขอโอนเงิน',
+                'ขาดบัตรประชาชน',
+                'ขาด Rate Book',
+                'ขาดเล่มรถ',
+                'ขาดรูปถ่ายรถ+คัทซี',
+                'ขาดใบกำกับภาษี'
+            ]
+        };
+
+        const SUMMARY_OPT_LABELS = {
+            date: 'วันที่',
+            grade: 'เกรด/NCB',
+            company: 'บริษัท',
+            excel: 'ยอด Excel',
+            ri: 'RI',
+            docs: 'เช็กเอกสาร'
+        };
+
+        // รายการติ๊กเช็คเอกสารแยกตาม Product
+        const PRODUCT_DOCS = {
+            'Product 20 (ซื้อขาย)': [
+                'ใบแอป',
+                'ใบขอโอนเงิน',
+                'บัตรประชาชน',
+                'Check List Fraud',
+                'Rate Book',
+                'เล่มรถ',
+                'รูปถ่ายรถ+คัทซี',
+                'ภาพถ่ายขณะเซ็น'
+            ],
+            'Product 65 (จำนำ)': [
+                'ใบแอป',
+                'ใบขอโอนเงิน',
+                'บัตรประชาชน',
+                'Rate Book',
+                'เล่มรถ',
+                'รูปถ่ายรถ+คัทซี'
+            ],
+            'Product 65 (รีไฟแนนซ์)': [
+                'ใบแอป',
+                'ใบขอโอนเงิน',
+                'บัตรประชาชน',
+                'Rate Book',
+                'เล่มรถ',
+                'รูปถ่ายรถ+คัทซี',
+                'ใบกำกับภาษี'
+            ]
+        };
+
+        // ==================== RAM-ONLY APPLICATION STATE ====================
+        let cases = [];
+        let currentCaseId = null;
+        let authMode = 'login';
+        let authUser = null;
+        let cryptoKey = null;
+        let isOfflineMode = false;
+        let mobileTab = 'form';
+        let borrowerTab = 'payslip';
+        let cloudSaveTimer = null;
+        const pendingCaseIds = new Set();
+        const deletedCaseIds = new Set();
+        let unsubscribeSnapshot = null;
+        let lastSyncStats = { raw: 0, readable: 0, failed: 0, skipped: 0, lastAt: '-' };
+        let autoLockSeconds = 300;
+        let autoLockInterval = null;
+        let clipboardClearTimer = null;
+        let dailySummaryMode = 'today';
+
+        // Summary line visibility toggles
+        let summaryOpts = {
+            date: false,
+            grade: false,
+            company: false,
+            excel: false,
+            ri: false,
+            docs: true
+        };
+
+        // Active rendered preset list (safe index lookup avoids quote-escaping bugs)
+        let activeRemarkPresetTexts = [];
+
+        // Explanation Letter Image Summarizer (RAM-only — never saved to Firestore)
+        let letterImages = [];
+        let letterSummaryMode = 'keywords';
+        let lastLetterResult = null;
+        let isAnalyzingLetter = false;
+
+        // ==================== BASIC HELPERS ====================
+        const todayISO = () => new Date().toISOString().slice(0, 10);
+        const fmtNum = (n) => {
+            const val = Number(n);
+            return (Number.isFinite(val) ? val : 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+        };
+        const numVal = (id) => {
+            const raw = document.getElementById(id)?.value;
+            const parsed = parseFloat(raw);
+            return Number.isFinite(parsed) ? parsed : 0;
+        };
+        const getVal = (id) => document.getElementById(id)?.value ?? '';
+        const setVal = (id, v) => {
+            const el = document.getElementById(id);
+            if (el) el.value = v ?? '';
+        };
+
+        function escapeHtml(str) {
+            return String(str ?? '').replace(/[&<>"']/g, (ch) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[ch]);
+        }
+
+        function toMillis(val) {
+            if (!val) return 0;
+            if (typeof val === 'number') return val;
+            if (typeof val.toMillis === 'function') return val.toMillis();
+            const n = Number(val);
+            return Number.isFinite(n) ? n : 0;
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById('toast-banner');
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(el._t);
+            el._t = setTimeout(() => el.classList.add('hidden'), 3200);
+        }
+
+        function maskSensitive(text) {
+            if (!text) return '';
+            return String(text).replace(/\b(\d{1,2}[-\s]?\d{4}[-\s]?\d{5}[-\s]?\d{2}[-\s]?\d|\d{10,13})\b/g, (m) => {
+                const digits = m.replace(/\D/g, '');
+                if (digits.length < 10) return m;
+                return 'xxxx-xx-' + digits.slice(-4);
+            });
+        }
+
+        function copyTextRaw(text) {
+            const ta = document.createElement('textarea');
+            ta.value = String(text ?? '');
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta);
+        }
+
+        function copyTextWithAutoClear(text, successMsg) {
+            const safeText = maskSensitive(text || '');
+            copyTextRaw(safeText);
+            showToast(successMsg || 'คัดลอกแล้ว');
+            clearTimeout(clipboardClearTimer);
+            clipboardClearTimer = setTimeout(() => {
+                copyTextRaw('');
+            }, 60000);
+        }
+
+        // ==================== MOBILE TAB SWITCHER ====================
+        function switchMobileTab(tab) {
+            mobileTab = (tab === 'list' || tab === 'preview') ? tab : 'form';
+            const colList = document.getElementById('col-list');
+            const colForm = document.getElementById('col-form');
+            const colPreview = document.getElementById('col-preview');
+
+            // Preserve lg:block for desktop while toggling hidden for mobile
+            if (colList) {
+                colList.classList.toggle('hidden', mobileTab !== 'list');
+                colList.classList.add('lg:block');
+            }
+            if (colForm) {
+                colForm.classList.toggle('hidden', mobileTab !== 'form');
+                colForm.classList.add('lg:block');
+            }
+            if (colPreview) {
+                colPreview.classList.toggle('hidden', mobileTab !== 'preview');
+                colPreview.classList.add('lg:block');
+            }
+
+            const activeCls = 'py-2 rounded-xl bg-white text-ntl-blue shadow-sm transition flex items-center justify-center gap-1';
+            const inactiveCls = 'py-2 rounded-xl text-blue-100 transition flex items-center justify-center gap-1';
+            const tList = document.getElementById('mtab-list');
+            const tForm = document.getElementById('mtab-form');
+            const tPrev = document.getElementById('mtab-preview');
+            if (tList) tList.className = mobileTab === 'list' ? activeCls : inactiveCls;
+            if (tForm) tForm.className = mobileTab === 'form' ? activeCls : inactiveCls;
+            if (tPrev) tPrev.className = mobileTab === 'preview' ? activeCls : inactiveCls;
+        }
+
+        // ==================== AUTO-LOCK & DLP ====================
+        function resetAutoLock() {
+            autoLockSeconds = 300;
+            updateAutoLockUI();
+        }
+
+        function updateAutoLockUI() {
+            const badge = document.getElementById('autolock-badge');
+            if (!badge) return;
+            const m = Math.floor(autoLockSeconds / 60);
+            const s = String(autoLockSeconds % 60).padStart(2, '0');
+            badge.textContent = `ล็อก ${m}:${s}`;
+            if (autoLockSeconds <= 60) {
+                badge.className = 'inline-flex items-center gap-1 text-[10px] bg-red-600 text-white border border-red-300 px-2 py-0.5 rounded-full font-mono animate-pulse-fast';
+            } else {
+                badge.className = 'inline-flex items-center gap-1 text-[10px] bg-amber-500/25 border border-amber-300/40 text-amber-100 px-2 py-0.5 rounded-full font-mono';
+            }
+        }
+
+        function startAutoLockTimer() {
+            clearInterval(autoLockInterval);
+            autoLockSeconds = 300;
+            updateAutoLockUI();
+            autoLockInterval = setInterval(() => {
+                const mainApp = document.getElementById('main-app');
+                if (!mainApp || mainApp.classList.contains('hidden')) return;
+                autoLockSeconds--;
+                updateAutoLockUI();
+                if (autoLockSeconds <= 0) {
+                    if (authUser && !isOfflineMode) flushPendingCloudSave();
+                    lockAndWipe('ไม่มีการใช้งานเกิน 5 นาที ระบบล็อกหน้าจอและล้างข้อมูลใน RAM เรียบร้อยแล้ว');
+                }
+            }, 1000);
+        }
+
+        ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'].forEach(ev => {
+            window.addEventListener(ev, () => {
+                const mainApp = document.getElementById('main-app');
+                if (mainApp && !mainApp.classList.contains('hidden')) resetAutoLock();
+            }, { passive: true });
+        });
+
+        function lockAndWipe(msg) {
+            clearInterval(autoLockInterval);
+            clearTimeout(cloudSaveTimer);
+            pendingCaseIds.clear();
+            deletedCaseIds.clear();
+            if (typeof unsubscribeSnapshot === 'function') {
+                unsubscribeSnapshot();
+                unsubscribeSnapshot = null;
+            }
+            if (window.FirebaseRT && window.FirebaseRT.auth && window.FirebaseRT.auth.currentUser) {
+                window.FirebaseRT.signOut(window.FirebaseRT.auth).catch(() => {});
+            }
+            cases = [];
+            currentCaseId = null;
+            authUser = null;
+            cryptoKey = null;
+            clearLetterAttachments(false);
+            setVal('ai-custom-key', '');
+            closeDeleteModal();
+            closeDailySummaryModal();
+            closeSyncModal();
+            const mainApp = document.getElementById('main-app');
+            if (mainApp) {
+                mainApp.classList.add('hidden');
+                mainApp.classList.remove('flex');
+            }
+            document.getElementById('auth-screen')?.classList.remove('hidden');
+            setVal('auth-password', '');
+            if (msg) showToast(msg);
+        }
+
+        // ==================== ZERO-KNOWLEDGE CRYPTO ====================
+        async function deriveCryptoKey(password, uid) {
+            const enc = new TextEncoder();
+            const baseKey = await crypto.subtle.importKey('raw', enc.encode(password + ':' + uid), 'PBKDF2', false, ['deriveKey']);
+            return crypto.subtle.deriveKey(
+                { name: 'PBKDF2', salt: enc.encode('ntl-zero-knowledge-' + uid), iterations: 100000, hash: 'SHA-256' },
+                baseKey,
+                { name: 'AES-GCM', length: 256 },
+                false,
+                ['encrypt', 'decrypt']
+            );
+        }
+
+        async function encryptPayload(obj) {
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const encoded = new TextEncoder().encode(JSON.stringify(obj));
+            const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, encoded);
+            const bytes = new Uint8Array(cipher);
+            let bin = '';
+            for (let i = 0; i < bytes.length; i += 8192) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+            }
+            return {
+                ciphertext: btoa(bin),
+                iv: btoa(String.fromCharCode(...iv)),
+                salt: btoa('v2-pbkdf2')
+            };
+        }
+
+        async function decryptPayload(docData) {
+            const ivStr = typeof docData.iv === 'string' ? docData.iv : docData.iv?.stringValue;
+            const ctStr = typeof docData.ciphertext === 'string' ? docData.ciphertext : docData.ciphertext?.stringValue;
+            if (!ivStr || !ctStr) throw new Error('Invalid encrypted document');
+            const iv = Uint8Array.from(atob(ivStr), c => c.charCodeAt(0));
+            const data = Uint8Array.from(atob(ctStr), c => c.charCodeAt(0));
+            const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, data);
+            return JSON.parse(new TextDecoder().decode(plain));
+        }
+
+        // ==================== AUTH & REAL-TIME SYNC ====================
+        function setSyncBadge(text, tone = 'emerald') {
+            const hdr = document.getElementById('header-sync-badge');
+            if (hdr) {
+                hdr.textContent = text;
+                const styles = {
+                    emerald: 'inline-flex items-center gap-1 text-[10px] bg-emerald-500/30 border border-emerald-300/60 text-emerald-50 px-2 py-0.5 rounded-full font-semibold',
+                    amber: 'inline-flex items-center gap-1 text-[10px] bg-amber-500/30 border border-amber-300/60 text-amber-50 px-2 py-0.5 rounded-full font-semibold',
+                    rose: 'inline-flex items-center gap-1 text-[10px] bg-rose-500/80 border border-rose-200 text-white px-2 py-0.5 rounded-full font-semibold'
+                };
+                hdr.className = styles[tone] || styles.emerald;
+            }
+            const side = document.getElementById('side-sync-detail');
+            if (side) {
+                if (isOfflineMode || !authUser) {
+                    side.textContent = 'กำลังใช้งานโหมดออฟไลน์ (RAM Only) ข้อมูลจะไม่ส่งขึ้น Cloud และจะล้างทันทีเมื่อปิดหน้าเว็บหรือล็อกหน้าจอ';
+                } else {
+                    side.textContent = `สถานะล่าสุด: ${text} • บัญชี ${formatDisplayUsername(authUser.email)} • ห้องข้อมูล ${FIRESTORE_SUBCOLLECTION} (ซิงก์ Real-time อัตโนมัติ)`;
+                }
+            }
+        }
+
+        // แปลงชื่อผู้ใช้ (Username) เป็นรูปแบบอีเมลภายในสำหรับ Firebase Auth โดยไม่ต้องให้ผู้ใช้กรอกอีเมลจริง
+        function usernameToInternalEmail(raw) {
+            const clean = String(raw || '').trim().toLowerCase();
+            if (!clean) return '';
+            if (clean.includes('@')) return clean; // รองรับกรณีผู้ใช้เดิมยังพิมพ์เป็นอีเมล
+            const safe = clean.replace(/[^a-z0-9._-]/g, '');
+            if (!safe) return '';
+            return `${safe}@ntl-summary.app`;
+        }
+
+        function formatDisplayUsername(email) {
+            if (!email) return '';
+            return String(email).replace(/@ntl-summary\.app$/i, '');
+        }
+
+        function switchAuthTab(mode) {
+            authMode = mode === 'register' ? 'register' : 'login';
+            const loginTab = document.getElementById('tab-login');
+            const regTab = document.getElementById('tab-register');
+            const errEl = document.getElementById('auth-error');
+            const submitSpan = document.querySelector('#auth-submit-btn span');
+            const pwInput = document.getElementById('auth-password');
+            const pwRules = document.getElementById('auth-pw-rules');
+            if (loginTab && regTab) {
+                const activeCls = 'py-2.5 rounded-xl bg-white text-ntl-blue shadow-sm transition';
+                const inactiveCls = 'py-2.5 rounded-xl text-slate-500 hover:text-slate-700 transition';
+                loginTab.className = authMode === 'login' ? activeCls : inactiveCls;
+                regTab.className = authMode === 'register' ? activeCls : inactiveCls;
+            }
+            if (pwInput) {
+                pwInput.setAttribute('minlength', authMode === 'register' ? '8' : '6');
+            }
+            if (pwRules) {
+                pwRules.classList.toggle('hidden', authMode !== 'register');
+            }
+            if (authMode === 'register') updatePasswordRulesUI();
+            if (submitSpan) {
+                submitSpan.textContent = authMode === 'register' ? 'สมัครสมาชิกใหม่และซิงก์มือถือ' : 'เข้าสู่ระบบและซิงก์มือถือ';
+            }
+            if (errEl) {
+                errEl.textContent = '';
+                errEl.classList.add('hidden');
+            }
+        }
+
+        function checkPasswordStrength(pw) {
+            const s = String(pw || '');
+            const rules = {
+                len: s.length >= 8,
+                upper: /[A-Z]/.test(s),
+                lower: /[a-z]/.test(s),
+                num: /[0-9]/.test(s),
+                special: /[^A-Za-z0-9\s]/.test(s)
+            };
+            rules.allValid = rules.len && rules.upper && rules.lower && rules.num && rules.special;
+            return rules;
+        }
+
+        function updatePasswordRulesUI() {
+            if (authMode !== 'register') return;
+            const r = checkPasswordStrength(getVal('auth-password'));
+            const setRule = (id, ok, text) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.className = ok
+                    ? 'flex items-center gap-1.5 text-emerald-700 font-semibold'
+                    : 'flex items-center gap-1.5 text-slate-500';
+                el.innerHTML = `<span>${ok ? '✓' : '○'}</span> ${text}`;
+            };
+            setRule('pw-rule-len', r.len, 'ขั้นต่ำ 8 ตัวอักษร (แนะนำ 8–12 ตัวขึ้นไป)');
+            setRule('pw-rule-upper', r.upper, 'ตัวพิมพ์ใหญ่ (A–Z) อย่างน้อย 1 ตัว');
+            setRule('pw-rule-lower', r.lower, 'ตัวพิมพ์เล็ก (a–z) อย่างน้อย 1 ตัว');
+            setRule('pw-rule-num', r.num, 'ตัวเลข (0–9) อย่างน้อย 1 ตัว');
+            setRule('pw-rule-special', r.special, 'อักขระพิเศษ (เช่น ! @ # $ % &amp; * _) อย่างน้อย 1 ตัว');
+        }
+
+        async function handleAuthSubmit(event) {
+            event.preventDefault();
+            const rawUsername = getVal('auth-username').trim();
+            const email = usernameToInternalEmail(rawUsername);
+            const password = getVal('auth-password');
+            const errEl = document.getElementById('auth-error');
+            const btn = document.getElementById('auth-submit-btn');
+            const submitSpan = btn ? btn.querySelector('span') : null;
+
+            if (errEl) {
+                errEl.textContent = '';
+                errEl.classList.add('hidden');
+            }
+            if (!email) {
+                if (errEl) {
+                    errEl.textContent = 'กรุณาใช้ชื่อผู้ใช้เป็นภาษาอังกฤษ ตัวเลข จุด (.) ขีด (-) หรือขีดล่าง (_) เท่านั้น';
+                    errEl.classList.remove('hidden');
+                }
+                return;
+            }
+            if (authMode === 'register') {
+                const pwCheck = checkPasswordStrength(password);
+                if (!pwCheck.allValid) {
+                    updatePasswordRulesUI();
+                    if (errEl) {
+                        errEl.textContent = 'รหัสผ่านยังไม่ตรงตามเงื่อนไข: ต้องมีอย่างน้อย 8 ตัวอักษร, ตัวพิมพ์ใหญ่ (A–Z), ตัวพิมพ์เล็ก (a–z), ตัวเลข (0–9) และอักขระพิเศษอย่างน้อย 1 ตัว';
+                        errEl.classList.remove('hidden');
+                    }
+                    return;
+                }
+            }
+
+            if (btn) btn.disabled = true;
+            if (submitSpan) submitSpan.textContent = authMode === 'register' ? 'กำลังสมัครสมาชิก...' : 'กำลังเข้าสู่ระบบ...';
+
+            try {
+                for (let i = 0; i < 20 && !window.FirebaseRT; i++) {
+                    await new Promise(r => setTimeout(r, 150));
+                }
+                if (!window.FirebaseRT) {
+                    throw new Error('ไม่สามารถโหลดระบบเชื่อมต่อ Firebase ได้ กรุณารีเฟรชหน้าเว็บหรือใช้โหมดออฟไลน์');
+                }
+                const { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword } = window.FirebaseRT;
+                const cred = authMode === 'register'
+                    ? await createUserWithEmailAndPassword(auth, email, password)
+                    : await signInWithEmailAndPassword(auth, email, password);
+
+                isOfflineMode = false;
+                authUser = cred.user;
+                cryptoKey = await deriveCryptoKey(password, authUser.uid);
+                cases = [];
+                currentCaseId = null;
+
+                enterMainApp();
+                startRealtimeCloudSync();
+                showToast(authMode === 'register' ? 'สมัครสมาชิกและเชื่อมต่อ Real-time สำเร็จ' : 'เข้าสู่ระบบและเชื่อมต่อ Real-time สำเร็จ');
+            } catch (err) {
+                const msgMap = {
+                    'auth/invalid-email': 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง',
+                    'auth/user-not-found': 'ไม่พบชื่อผู้ใช้นี้ กรุณากดแท็บสมัครสมาชิกใหม่',
+                    'auth/wrong-password': 'รหัสผ่านไม่ถูกต้อง',
+                    'auth/invalid-credential': 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง',
+                    'auth/email-already-in-use': 'ชื่อผู้ใช้นี้ถูกสมัครแล้ว กรุณาสลับไปหน้าเข้าสู่ระบบ',
+                    'auth/weak-password': 'รหัสผ่านยังไม่ปลอดภัยพอตามเกณฑ์',
+                    'auth/too-many-requests': 'ลองเข้าสู่ระบบผิดหลายครั้ง กรุณารอสักครู่แล้วลองใหม่',
+                    'auth/network-request-failed': 'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตได้'
+                };
+                if (errEl) {
+                    errEl.textContent = msgMap[err?.code] || err?.message || 'เข้าสู่ระบบไม่สำเร็จ';
+                    errEl.classList.remove('hidden');
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+                if (submitSpan) submitSpan.textContent = authMode === 'register' ? 'สมัครสมาชิกใหม่และซิงก์มือถือ' : 'เข้าสู่ระบบและซิงก์มือถือ';
+            }
+        }
+
+        function enterOfflineMode() {
+            isOfflineMode = true;
+            authUser = null;
+            cryptoKey = null;
+            enterMainApp();
+            setSyncBadge('โหมดออฟไลน์ (RAM)', 'emerald');
+            showToast('เข้าสู่โหมดออฟไลน์ (RAM Only) เรียบร้อยแล้ว');
+        }
+
+        function enterMainApp() {
+            document.activeElement?.blur?.();
+            document.getElementById('auth-screen')?.classList.add('hidden');
+            const main = document.getElementById('main-app');
+            if (main) {
+                main.classList.remove('hidden');
+                main.classList.add('flex');
+            }
+            const userLabel = document.getElementById('header-user-email');
+            const syncBtn = document.getElementById('btn-sync-cloud');
+            const diagBtn = document.getElementById('btn-sync-diag');
+            if (authUser && !isOfflineMode) {
+                if (userLabel) userLabel.textContent = '| ' + formatDisplayUsername(authUser.email);
+                syncBtn?.classList.remove('hidden');
+                syncBtn?.classList.add('inline-flex');
+                diagBtn?.classList.remove('hidden');
+                diagBtn?.classList.add('inline-flex');
+                setSyncBadge('กำลังเชื่อมต่อ Real-time...', 'amber');
+            } else {
+                if (userLabel) userLabel.textContent = '| โหมดออฟไลน์ (RAM Only)';
+                syncBtn?.classList.add('hidden');
+                diagBtn?.classList.add('hidden');
+            }
+            if (cases.length === 0) {
+                const placeholder = makeEmptyCase();
+                placeholder._isPlaceholder = true;
+                placeholder._cloudSynced = false;
+                cases.unshift(placeholder);
+                currentCaseId = placeholder.id;
+            }
+            renderCaseList();
+            loadCaseIntoUI(getCurrentCase());
+            startAutoLockTimer();
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function handleLogout() {
+            lockAndWipe('ออกจากระบบและล้างข้อมูลใน RAM เรียบร้อยแล้ว');
+        }
+
+        function getCaseSyncBadgeMeta(c) {
+            if (!c || c._isPlaceholder) {
+                return { text: 'ร่างใหม่', cls: 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0' };
+            }
+            if (isOfflineMode || !authUser) {
+                return { text: 'RAM', cls: 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0' };
+            }
+            if (c._cloudSynced) {
+                return { text: 'Cloud ✓', cls: 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0' };
+            }
+            return { text: 'รอซิงก์', cls: 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 shrink-0' };
+        }
+
+        function updateCaseSyncBadge(c) {
+            if (!c) return;
+            const meta = getCaseSyncBadgeMeta(c);
+            document.querySelectorAll('[data-case-sync]').forEach(el => {
+                if (el.getAttribute('data-case-sync') === c.id) {
+                    el.textContent = meta.text;
+                    el.className = meta.cls;
+                }
+            });
+        }
+
+        function scheduleCloudSave(c) {
+            if (!authUser || isOfflineMode || !c) return;
+            c._isPlaceholder = false;
+            c._cloudSynced = false;
+            pendingCaseIds.add(c.id);
+            updateCaseSyncBadge(c);
+            setSyncBadge('กำลังซิงก์...', 'amber');
+            clearTimeout(cloudSaveTimer);
+            cloudSaveTimer = setTimeout(() => {
+                flushPendingCloudSave();
+            }, 400);
+        }
+
+        async function flushPendingCloudSave() {
+            clearTimeout(cloudSaveTimer);
+            if (!authUser || isOfflineMode || pendingCaseIds.size === 0) return;
+            const ids = Array.from(pendingCaseIds);
+            pendingCaseIds.clear();
+            for (const id of ids) {
+                const target = cases.find(x => x.id === id);
+                if (target) await saveCaseToCloud(target);
+            }
+        }
+
+        async function saveCaseToCloud(c) {
+            if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT || !c) return false;
+            const savingUpdatedAt = Number(c.updatedAt || Date.now());
+            try {
+                const { db, doc, setDoc } = window.FirebaseRT;
+                const cleanObj = { ...c };
+                delete cleanObj._isPlaceholder;
+                delete cleanObj._cloudSynced;
+                const enc = await encryptPayload(cleanObj);
+                const docRef = doc(db, 'users', authUser.uid, FIRESTORE_SUBCOLLECTION, c.id);
+                await setDoc(docRef, {
+                    ciphertext: enc.ciphertext,
+                    iv: enc.iv,
+                    salt: enc.salt,
+                    encrypted: true,
+                    updatedAt: savingUpdatedAt,
+                    v: 1
+                });
+                if (Number(c.updatedAt || 0) <= savingUpdatedAt) {
+                    c._cloudSynced = true;
+                    updateCaseSyncBadge(c);
+                }
+                const nowStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                setSyncBadge(`Real-time ✓ (${nowStr})`, 'emerald');
+                return true;
+            } catch (e) {
+                c._cloudSynced = false;
+                updateCaseSyncBadge(c);
+                setSyncBadge(`ซิงก์พลาด: ${e?.code || 'Error'}`, 'rose');
+                return false;
+            }
+        }
+
+        async function deleteCaseFromCloud(caseId) {
+            if (!authUser || isOfflineMode || !window.FirebaseRT) return;
+            try {
+                const { db, doc, deleteDoc } = window.FirebaseRT;
+                await deleteDoc(doc(db, 'users', authUser.uid, FIRESTORE_SUBCOLLECTION, caseId));
+            } catch (e) {}
+        }
+
+        async function applyRemoteSnapshot(docsList, showNotif = false, pushedCount = 0) {
+            const rawCount = docsList.length;
+            const remoteCases = [];
+            let failedCount = 0;
+            let skippedCount = 0;
+
+            for (const docSnap of docsList) {
+                if (deletedCaseIds.has(docSnap.id)) continue;
+                const data = docSnap.data();
+                if (!data || !data.ciphertext || !data.iv) {
+                    skippedCount++;
+                    continue;
+                }
+                try {
+                    const decrypted = await decryptPayload(data);
+                    decrypted.id = docSnap.id;
+                    decrypted.updatedAt = toMillis(data.updatedAt) || toMillis(decrypted.updatedAt);
+                    decrypted._isPlaceholder = false;
+                    decrypted._cloudSynced = true;
+                    remoteCases.push(normalizeCase(decrypted));
+                } catch (e) {
+                    failedCount++;
+                }
+            }
+
+            const nowStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            lastSyncStats = { raw: rawCount, readable: remoteCases.length, failed: failedCount, skipped: skippedCount, lastAt: nowStr };
+
+            const remoteMap = new Map(remoteCases.map(rc => [rc.id, rc]));
+            const merged = [];
+            let currentWasUpdatedRemotely = false;
+
+            for (const rc of remoteCases) {
+                const local = cases.find(x => x.id === rc.id);
+                if (local && toMillis(local.updatedAt) > toMillis(rc.updatedAt)) {
+                    merged.push(local);
+                } else {
+                    if (rc.id === currentCaseId && (!local || toMillis(rc.updatedAt) > toMillis(local.updatedAt))) {
+                        currentWasUpdatedRemotely = true;
+                    }
+                    merged.push(rc);
+                }
+            }
+
+            for (const lc of cases) {
+                if (!remoteMap.has(lc.id) && !lc._isPlaceholder && lc._cloudSynced === false) {
+                    merged.push(lc);
+                }
+            }
+
+            if (merged.length > 0) {
+                merged.sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt));
+                const hadOnlyPlaceholder = cases.length === 1 && cases[0]._isPlaceholder;
+                cases = merged;
+
+                if (hadOnlyPlaceholder || !cases.some(x => x.id === currentCaseId)) {
+                    currentCaseId = cases[0].id;
+                    currentWasUpdatedRemotely = true;
+                }
+
+                renderCaseList();
+                const activeEl = document.activeElement;
+                const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
+                if (hadOnlyPlaceholder || (currentWasUpdatedRemotely && !isTyping)) {
+                    loadCaseIntoUI(getCurrentCase());
+                }
+            } else if (cases.length === 0) {
+                const placeholder = makeEmptyCase();
+                placeholder._isPlaceholder = true;
+                cases = [placeholder];
+                currentCaseId = placeholder.id;
+                renderCaseList();
+                loadCaseIntoUI(placeholder);
+            }
+
+            if (remoteCases.length === 0 && failedCount > 0) {
+                setSyncBadge(`ถอดรหัสไม่ได้ ${failedCount}/${rawCount}`, 'amber');
+            } else if (skippedCount > 0 || failedCount > 0) {
+                setSyncBadge(`ซิงก์ ${remoteCases.length}/${rawCount} เคส`, 'amber');
+            } else {
+                setSyncBadge(`Real-time: ${remoteCases.length} เคส (${nowStr})`, 'emerald');
+            }
+
+            updateSyncDiagUI();
+
+            if (showNotif) {
+                const uidShort = authUser?.uid ? authUser.uid.slice(0, 6) : '-';
+                const msg = [
+                    `UID:${uidShort}`,
+                    `Cloud:${rawCount}`,
+                    `อ่านได้:${remoteCases.length}`,
+                    pushedCount > 0 ? `อัปโหลด:${pushedCount}` : null,
+                    failedCount > 0 ? `ถอดรหัสพลาด:${failedCount}` : null
+                ].filter(Boolean).join(' • ');
+                showToast(msg);
+            }
+        }
+
+        function startRealtimeCloudSync() {
+            if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT) return;
+            if (typeof unsubscribeSnapshot === 'function') {
+                unsubscribeSnapshot();
+                unsubscribeSnapshot = null;
+            }
+            const { db, collection, onSnapshot } = window.FirebaseRT;
+            const colRef = collection(db, 'users', authUser.uid, FIRESTORE_SUBCOLLECTION);
+            unsubscribeSnapshot = onSnapshot(
+                colRef,
+                (snapshot) => {
+                    applyRemoteSnapshot(snapshot.docs, false);
+                },
+                (err) => {
+                    setSyncBadge(`เชื่อมพลาด: ${err?.code || 'Error'}`, 'rose');
+                    showToast('ไม่สามารถเชื่อมต่อ Firestore: ' + (err?.message || 'Permission denied'));
+                }
+            );
+        }
+
+        async function manualCloudSync() {
+            if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT) {
+                showToast('กรุณาเข้าสู่ระบบก่อนใช้งานซิงก์ Cloud ครับ');
+                return;
+            }
+            try {
+                setSyncBadge('กำลังซิงก์...', 'amber');
+                await flushPendingCloudSave();
+                const unsynced = cases.filter(c => !c._isPlaceholder && !c._cloudSynced);
+                let pushedCount = 0;
+                for (const lc of unsynced) {
+                    const ok = await saveCaseToCloud(lc);
+                    if (ok) pushedCount++;
+                }
+                const { db, collection, getDocs } = window.FirebaseRT;
+                const snap = await getDocs(collection(db, 'users', authUser.uid, FIRESTORE_SUBCOLLECTION));
+                await applyRemoteSnapshot(snap.docs, true, pushedCount);
+                if (!unsubscribeSnapshot) startRealtimeCloudSync();
+            } catch (err) {
+                setSyncBadge(`ซิงก์พลาด: ${err?.code || 'Error'}`, 'rose');
+                showToast('ซิงก์ไม่สำเร็จ: ' + (err?.message || 'Permission denied'));
+            }
+        }
+
+        async function forcePushAllToCloud() {
+            if (!authUser || isOfflineMode) {
+                showToast('กรุณาเข้าสู่ระบบก่อนครับ');
+                return;
+            }
+            const realCases = cases.filter(c => !c._isPlaceholder);
+            if (realCases.length === 0) {
+                showToast('ยังไม่มีเคสที่กรอกข้อมูลให้ดันขึ้น Cloud ครับ');
+                return;
+            }
+            let okCount = 0;
+            for (const c of realCases) {
+                c.updatedAt = Date.now();
+                const ok = await saveCaseToCloud(c);
+                if (ok) okCount++;
+            }
+            showToast(`ดันเคสขึ้น Cloud สำเร็จ ${okCount}/${realCases.length} เคส`);
+            updateSyncDiagUI();
+        }
+
+        function updateSyncDiagUI() {
+            const box = document.getElementById('sync-diag-box');
+            if (!box) return;
+            const localReal = cases.filter(c => !c._isPlaceholder).length;
+            const unsynced = cases.filter(c => !c._isPlaceholder && !c._cloudSynced).length;
+            box.innerHTML = [
+                `<div><b>เวอร์ชัน:</b> ${escapeHtml(APP_VERSION)}</div>`,
+                `<div><b>ห้องข้อมูล:</b> users/&lt;uid&gt;/${escapeHtml(FIRESTORE_SUBCOLLECTION)}</div>`,
+                `<div><b>บัญชี:</b> ${escapeHtml(authUser ? formatDisplayUsername(authUser.email) : 'โหมดออฟไลน์')}</div>`,
+                `<div><b>UID:</b> ${escapeHtml(authUser?.uid || '-')}</div>`,
+                `<div><b>ในเครื่องนี้:</b> ${localReal} เคส (รอซิงก์ ${unsynced})</div>`,
+                `<div><b>บน Cloud:</b> ${lastSyncStats.raw} เคส (อ่านได้ ${lastSyncStats.readable}, พลาด ${lastSyncStats.failed}, ข้าม ${lastSyncStats.skipped})</div>`,
+                `<div><b>ซิงก์ล่าสุด:</b> ${escapeHtml(lastSyncStats.lastAt)}</div>`
+            ].join('');
+        }
+
+        function openSyncModal() {
+            updateSyncDiagUI();
+            document.getElementById('sync-modal')?.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeSyncModal() {
+            document.getElementById('sync-modal')?.classList.add('hidden');
+        }
+
+        function copyCurrentAppUrl() {
+            copyTextRaw(window.location.href);
+            showToast('คัดลอกลิงก์หน้านี้แล้ว ส่งเข้าแชทมือถือเปิดได้เลยครับ');
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (!authUser || isOfflineMode) return;
+            if (document.visibilityState === 'hidden') {
+                flushPendingCloudSave();
+            } else if (document.visibilityState === 'visible') {
+                manualCloudSync();
+            }
+        });
+        window.addEventListener('pagehide', () => {
+            if (authUser && !isOfflineMode) flushPendingCloudSave();
+        });
+        window.addEventListener('online', () => {
+            if (authUser && !isOfflineMode) manualCloudSync();
+        });
+
+        // ==================== CASE CRUD & NORMALIZATION ====================
+        function makeEmptyCase() {
+            return {
+                id: 'sum_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                date: todayISO(),
+                firstName: '',
+                lastName: '',
+                customerType: 'ลูกค้าใหม่',
+                product: 'Product 20 (ซื้อขาย)',
+                productCustom: '',
+                empStatus: '',
+                empStatusCustom: '',
+                position: '',
+                appIncome: 0,
+                matchOverride: 'auto',
+                tolerance: 1,
+                contractNo: '',
+                grade: 'B00',
+                ncbCode: '',
+                ncbLevel: '',
+                company: '',
+                docsChecked: {},
+                remarks: [''],
+                manualSummary: false,
+                summaryText: '',
+                updatedAt: Date.now(),
+                income: {
+                    method: 'payslip',
+                    psTotal: 0,
+                    psBase: 0,
+                    psBonus: 0,
+                    psNet: 0,
+                    psOther50: 0,
+                    psOther100: 0,
+                    stMonths: [0, 0, 0, 0, 0, 0],
+                    stHasSpike: false,
+                    stPct: 100,
+                    stOther50: 0,
+                    stOther100: 0,
+                    estMain: 0,
+                    estOther50: 0,
+                    estOther100: 0,
+                    gEnable: false,
+                    gPct: 0.5,
+                    gMain: 0,
+                    gOther50: 0,
+                    gOther100: 0,
+                    riEnable: false,
+                    riExpense: 0,
+                    riDebt: 0
+                }
+            };
+        }
+
+        function normalizeCase(raw) {
+            const base = makeEmptyCase();
+            const merged = { ...base, ...raw };
+            merged.income = { ...base.income, ...(raw?.income || {}) };
+            if (!Array.isArray(merged.income.stMonths) || merged.income.stMonths.length !== 6) {
+                merged.income.stMonths = [0, 0, 0, 0, 0, 0].map((_, i) => Number(raw?.income?.stMonths?.[i]) || 0);
+            }
+            if (!Array.isArray(merged.remarks) || merged.remarks.length === 0) {
+                merged.remarks = [''];
+            }
+            if (!merged.docsChecked || typeof merged.docsChecked !== 'object') {
+                merged.docsChecked = {};
+            }
+            if (!merged.date) merged.date = todayISO();
+            return merged;
+        }
+
+        function getCurrentCase() {
+            return cases.find(c => c.id === currentCaseId) || null;
+        }
+
+        function createNewCase() {
+            const nc = makeEmptyCase();
+            nc._isPlaceholder = false;
+            nc._cloudSynced = false;
+            cases.unshift(nc);
+            currentCaseId = nc.id;
+            clearLetterAttachments(false);
+            renderCaseList();
+            loadCaseIntoUI(nc);
+            switchMobileTab('form');
+            scheduleCloudSave(nc);
+            showToast('สร้างเคสใหม่แล้ว');
+        }
+
+        function selectCase(id) {
+            const target = cases.find(c => c.id === id);
+            if (!target) return;
+            currentCaseId = id;
+            clearLetterAttachments(false);
+            renderCaseList();
+            loadCaseIntoUI(target);
+            switchMobileTab('form');
+        }
+
+        function openDeleteModal() {
+            const c = getCurrentCase();
+            if (!c) return;
+            const fullName = getDisplayFullName(c);
+            const desc = document.getElementById('delete-modal-desc');
+            if (desc) {
+                desc.textContent = `ต้องการลบเคส "${fullName || 'ยังไม่ระบุชื่อ'}" หรือไม่? ${authUser && !isOfflineMode ? 'หากซิงก์ Cloud อยู่ เคสนี้จะถูกลบทั้งในคอมและมือถือ' : 'ข้อมูลจะถูกลบออกจาก RAM'}`;
+            }
+            document.getElementById('delete-modal')?.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeDeleteModal() {
+            document.getElementById('delete-modal')?.classList.add('hidden');
+        }
+
+        function confirmDeleteCurrentCase() {
+            const c = getCurrentCase();
+            closeDeleteModal();
+            if (!c) return;
+            const delId = c.id;
+            const wasPlaceholder = !!c._isPlaceholder;
+            deletedCaseIds.add(delId);
+            pendingCaseIds.delete(delId);
+            cases = cases.filter(x => x.id !== delId);
+            if (!wasPlaceholder && authUser && !isOfflineMode) {
+                deleteCaseFromCloud(delId);
+            }
+            if (cases.length === 0) {
+                const fresh = makeEmptyCase();
+                fresh._isPlaceholder = true;
+                fresh._cloudSynced = false;
+                cases.push(fresh);
+                currentCaseId = fresh.id;
+            } else {
+                currentCaseId = cases[0].id;
+            }
+            clearLetterAttachments(false);
+            renderCaseList();
+            loadCaseIntoUI(getCurrentCase());
+            showToast('ลบเคสเรียบร้อยแล้ว');
+        }
+
+        function getDisplayFullName(c) {
+            return [c?.firstName || '', c?.lastName || ''].map(s => s.trim()).filter(Boolean).join(' ');
+        }
+
+        function getDisplayProduct(c) {
+            if (!c) return '';
+            if (c.product === 'อื่นๆ') return (c.productCustom || '').trim() || 'อื่นๆ';
+            return c.product || '';
+        }
+
+        function getDisplayEmpStatus(c) {
+            if (!c) return '';
+            if (c.empStatus === 'อาชีพ อื่นๆ (ระบุ)') return (c.empStatusCustom || '').trim() || 'อื่นๆ';
+            return c.empStatus || '';
+        }
+
+        function renderCaseList() {
+            const container = document.getElementById('case-list-container');
+            const countLabel = document.getElementById('case-count-label');
+            const mtabCount = document.getElementById('mtab-count');
+            const realCount = cases.filter(c => !c._isPlaceholder).length;
+            if (mtabCount) mtabCount.textContent = String(realCount || cases.length);
+            if (!container) return;
+
+            const dateFilter = getVal('filter-date') || 'all';
+            const search = getVal('filter-search').trim().toLowerCase();
+            const today = todayISO();
+
+            const filtered = cases.filter(c => {
+                if (dateFilter === 'today' && c.date !== today) return false;
+                if (search) {
+                    const hay = `${getDisplayFullName(c)} ${getDisplayProduct(c)} ${c.contractNo || ''} ${c.position || ''}`.toLowerCase();
+                    if (!hay.includes(search)) return false;
+                }
+                return true;
+            });
+
+            if (countLabel) countLabel.textContent = `แสดง ${filtered.length} จาก ${cases.length} เคส`;
+
+            if (filtered.length === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">ไม่พบเคสที่ค้นหา</p>';
+                return;
+            }
+
+            container.innerHTML = filtered.map(c => {
+                const active = c.id === currentCaseId;
+                const syncMeta = getCaseSyncBadgeMeta(c);
+                const name = getDisplayFullName(c) || 'ยังไม่ระบุชื่อลูกค้า';
+                const prod = getDisplayProduct(c) || '-';
+                const t = calculateCaseTotals(c);
+                const m = getIncomeMatchMeta(c, t);
+                return `<button type="button" onclick="selectCase('${escapeHtml(c.id)}')" class="w-full text-left p-3 rounded-2xl border transition ${active ? 'bg-blue-50 border-ntl-blue shadow-sm' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(name)}</span>
+                        <span data-case-sync="${escapeHtml(c.id)}" class="${syncMeta.cls}">${syncMeta.text}</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5 truncate">${escapeHtml(c.customerType)} • ${escapeHtml(prod)}</p>
+                    <div class="flex items-center justify-between gap-2 mt-1.5 text-[10px]">
+                        <span class="font-semibold ${m.textCls} truncate">${escapeHtml(m.shortLabel)}</span>
+                        <span class="text-slate-400 shrink-0">${escapeHtml(c.date)}</span>
+                    </div>
+                </button>`;
+            }).join('');
+        }
+
+        // ==================== UI BINDING & FORM HANDLERS ====================
+        function loadCaseIntoUI(c) {
+            if (!c) return;
+            setVal('case-date', c.date || todayISO());
+            setVal('case-firstName', c.firstName);
+            setVal('case-lastName', c.lastName);
+            updateCustomerTypeButtons(c.customerType || 'ลูกค้าใหม่');
+
+            setVal('case-product', c.product || 'Product 20 (ซื้อขาย)');
+            setVal('case-product-custom', c.productCustom);
+            document.getElementById('case-product-custom')?.classList.toggle('hidden', c.product !== 'อื่นๆ');
+
+            setVal('case-empStatus', c.empStatus);
+            setVal('case-empStatus-custom', c.empStatusCustom);
+            document.getElementById('case-empStatus-custom')?.classList.toggle('hidden', c.empStatus !== 'อาชีพ อื่นๆ (ระบุ)');
+
+            setVal('case-position', c.position);
+            setVal('case-appIncome', c.appIncome || '');
+            setVal('case-matchOverride', c.matchOverride || 'auto');
+            setVal('case-tolerance', String(c.tolerance || 1));
+
+            setVal('case-contractNo', c.contractNo);
+            setVal('case-grade', c.grade || 'B00');
+            setVal('case-ncbCode', c.ncbCode);
+            setVal('case-ncbLevel', c.ncbLevel);
+            setVal('case-company', c.company);
+
+            const inc = c.income;
+            borrowerTab = (inc.method === 'stmt' || inc.method === 'est') ? inc.method : 'payslip';
+            updateBorrowerTabUI(borrowerTab);
+
+            setVal('b-ps-total', inc.psTotal || '');
+            setVal('b-ps-base', inc.psBase || '');
+            setVal('b-ps-bonus', inc.psBonus || '');
+            setVal('b-ps-net', inc.psNet || '');
+            setVal('b-ps-other50', inc.psOther50 || '');
+            setVal('b-ps-other100', inc.psOther100 || '');
+
+            for (let i = 0; i < 6; i++) setVal(`b-st-m${i + 1}`, inc.stMonths[i] || '');
+            const hasSpikeEl = document.getElementById('b-st-hasSpike');
+            if (hasSpikeEl) hasSpikeEl.checked = !!inc.stHasSpike;
+            setVal('b-st-pct', inc.stPct ?? 100);
+            setVal('b-st-other50', inc.stOther50 || '');
+            setVal('b-st-other100', inc.stOther100 || '');
+
+            setVal('b-est-main', inc.estMain || '');
+            setVal('b-est-other50', inc.estOther50 || '');
+            setVal('b-est-other100', inc.estOther100 || '');
+
+            const gEnableEl = document.getElementById('g-enable');
+            if (gEnableEl) gEnableEl.checked = !!inc.gEnable;
+            setVal('g-pct', String(inc.gPct || 0.5));
+            setVal('g-inc-main', inc.gMain || '');
+            setVal('g-inc-other50', inc.gOther50 || '');
+            setVal('g-inc-other100', inc.gOther100 || '');
+
+            const riEnableEl = document.getElementById('ri-enable');
+            if (riEnableEl) riEnableEl.checked = !!inc.riEnable;
+            setVal('ri-expense', inc.riExpense || '');
+            setVal('ri-debt', inc.riDebt || '');
+
+            renderRemarkPresets(c.product);
+            renderDocChecklist(c);
+            renderRemarksList(c);
+            recalculateAll();
+        }
+
+        function updateCustomerTypeButtons(type) {
+            const btnNew = document.getElementById('btn-cust-new');
+            const btnOld = document.getElementById('btn-cust-old');
+            const activeCls = 'py-1.5 rounded-lg text-xs font-semibold bg-ntl-blue text-white shadow-sm transition';
+            const inactiveCls = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-800 transition';
+            if (btnNew) btnNew.className = type === 'ลูกค้าใหม่' ? activeCls : inactiveCls;
+            if (btnOld) btnOld.className = type === 'ลูกค้าเก่า' ? activeCls : inactiveCls;
+        }
+
+        function setCustomerType(type) {
+            const c = getCurrentCase();
+            if (!c) return;
+            c.customerType = type === 'ลูกค้าเก่า' ? 'ลูกค้าเก่า' : 'ลูกค้าใหม่';
+            updateCustomerTypeButtons(c.customerType);
+            if (c.customerType === 'ลูกค้าใหม่') {
+                c.grade = 'B00';
+                setVal('case-grade', 'B00');
+            } else if (c.grade === 'B00') {
+                c.grade = 'B01';
+                setVal('case-grade', 'B01');
+            }
+            c.updatedAt = Date.now();
+            recalculateAll();
+            renderCaseList();
+            scheduleCloudSave(c);
+        }
+
+        function handleProductChange() {
+            const val = getVal('case-product');
+            document.getElementById('case-product-custom')?.classList.toggle('hidden', val !== 'อื่นๆ');
+            renderRemarkPresets(val);
+            const c = getCurrentCase();
+            if (c) {
+                c.product = val || 'Product 20 (ซื้อขาย)';
+                renderDocChecklist(c);
+            }
+            handleCoreChange();
+        }
+
+        function handleEmpStatusChange() {
+            const val = getVal('case-empStatus');
+            document.getElementById('case-empStatus-custom')?.classList.toggle('hidden', val !== 'อาชีพ อื่นๆ (ระบุ)');
+            handleCoreChange();
+        }
+
+        function handleCoreChange() {
+            const c = getCurrentCase();
+            if (!c) return;
+            c.date = getVal('case-date') || todayISO();
+            c.firstName = getVal('case-firstName');
+            c.lastName = getVal('case-lastName');
+            c.product = getVal('case-product') || 'Product 20 (ซื้อขาย)';
+            c.productCustom = getVal('case-product-custom');
+            c.empStatus = getVal('case-empStatus');
+            c.empStatusCustom = getVal('case-empStatus-custom');
+            c.position = getVal('case-position');
+            c.appIncome = numVal('case-appIncome');
+            c.matchOverride = getVal('case-matchOverride') || 'auto';
+            c.tolerance = parseFloat(getVal('case-tolerance')) || 1;
+            c.contractNo = getVal('case-contractNo');
+            c.grade = getVal('case-grade') || 'B00';
+            c.ncbCode = getVal('case-ncbCode');
+            c.ncbLevel = getVal('case-ncbLevel');
+            c.company = getVal('case-company');
+            c.updatedAt = Date.now();
+
+            recalculateAll();
+            renderCaseList();
+            scheduleCloudSave(c);
+        }
+
+        function useCalculatedIncome() {
+            const c = getCurrentCase();
+            if (!c) return;
+            const t = calculateCaseTotals(c);
+            if (t.borrowerIncome <= 0) {
+                showToast('กรุณากรอกตัวเลขในส่วนคำนวณรายได้ (สูตร Excel) ก่อนครับ');
+                return;
+            }
+            const rounded = Math.round(t.borrowerIncome);
+            c.appIncome = rounded;
+            setVal('case-appIncome', rounded);
+            c.updatedAt = Date.now();
+            recalculateAll();
+            renderCaseList();
+            scheduleCloudSave(c);
+            showToast(`ดึงยอด Excel ${fmtNum(rounded)} บาท แล้ว`);
+        }
+
+        function checkCompanyExternal(type) {
+            const name = getVal('case-company').trim();
+            if (!name) {
+                showToast('กรุณากรอกชื่อบริษัทก่อนกดเช็กครับ');
+                return;
+            }
+            copyTextWithAutoClear(name, 'คัดลอกชื่อบริษัทแล้ว');
+            if (type === 'dbd') {
+                window.open('https://datawarehouse.dbd.go.th/', '_blank');
+                showToast('คัดลอกชื่อบริษัทแล้ว กด Ctrl+V วางใน DBD ได้เลย');
+            } else if (type === 'dataforthai') {
+                const cleaned = name.replace(/บริษัท|ห้างหุ้นส่วนจำกัด|หจก\.?|จำกัด|\(มหาชน\)/g, '').trim();
+                window.open(`https://www.dataforthai.com/search?q=${encodeURIComponent(cleaned)}`, '_blank');
+            } else {
+                window.open(`https://www.google.com/search?q=${encodeURIComponent(name)}`, '_blank');
+            }
+        }
+
+        // ==================== EXCEL INCOME CALCULATIONS ====================
+        function updateBorrowerTabUI(tab) {
+            ['payslip', 'stmt', 'est'].forEach(t => {
+                document.getElementById(`bpanel-${t}`)?.classList.toggle('hidden', t !== tab);
+                const btn = document.getElementById(`btab-${t}`);
+                if (btn) {
+                    btn.className = t === tab
+                        ? 'py-2 px-1.5 rounded-xl bg-white text-ntl-blue shadow-sm transition'
+                        : 'py-2 px-1.5 rounded-xl text-slate-500 transition';
+                }
+            });
+        }
+
+        function switchBorrowerTab(tab) {
+            borrowerTab = (tab === 'stmt' || tab === 'est') ? tab : 'payslip';
+            const c = getCurrentCase();
+            if (c) {
+                c.income.method = borrowerTab;
+                c.updatedAt = Date.now();
+                scheduleCloudSave(c);
+            }
+            updateBorrowerTabUI(borrowerTab);
+            recalculateAll();
+        }
+
+        function handleIncomeChange() {
+            const c = getCurrentCase();
+            if (!c) return;
+            const inc = c.income;
+            inc.method = borrowerTab;
+            inc.psTotal = numVal('b-ps-total');
+            inc.psBase = numVal('b-ps-base');
+            inc.psBonus = numVal('b-ps-bonus');
+            inc.psNet = numVal('b-ps-net');
+            inc.psOther50 = numVal('b-ps-other50');
+            inc.psOther100 = numVal('b-ps-other100');
+
+            inc.stMonths = [1, 2, 3, 4, 5, 6].map(i => numVal(`b-st-m${i}`));
+            inc.stHasSpike = !!document.getElementById('b-st-hasSpike')?.checked;
+            const pctVal = numVal('b-st-pct');
+            inc.stPct = pctVal > 0 ? pctVal : 100;
+            inc.stOther50 = numVal('b-st-other50');
+            inc.stOther100 = numVal('b-st-other100');
+
+            inc.estMain = numVal('b-est-main');
+            inc.estOther50 = numVal('b-est-other50');
+            inc.estOther100 = numVal('b-est-other100');
+
+            inc.gEnable = !!document.getElementById('g-enable')?.checked;
+            inc.gPct = parseFloat(getVal('g-pct')) || 0.5;
+            inc.gMain = numVal('g-inc-main');
+            inc.gOther50 = numVal('g-inc-other50');
+            inc.gOther100 = numVal('g-inc-other100');
+
+            inc.riEnable = !!document.getElementById('ri-enable')?.checked;
+            inc.riExpense = numVal('ri-expense');
+            inc.riDebt = numVal('ri-debt');
+
+            c.updatedAt = Date.now();
+            recalculateAll();
+            renderCaseList();
+            scheduleCloudSave(c);
+        }
+
+        function calculateCaseTotals(c) {
+            const inc = c.income;
+            // 1. Payslip (6 steps Excel — หัก อื่นๆ 100% ในขั้นที่ 1 เพื่อให้คงไว้ 100% ในเงินได้สุทธิ ไม่ถูกหาร 2 และไม่บวกซ้ำ)
+            const ps1 = inc.psTotal - inc.psBase - inc.psBonus - inc.psOther100;
+            const ps2 = ps1 / 2;
+            const ps3 = inc.psNet - ps2;
+            const ps4 = ps3 - inc.psBonus;
+            const ps5 = inc.psBonus / 12;
+            const ps6 = ps4 + ps5;
+            const psHas = inc.psTotal > 0 || inc.psNet > 0 || inc.psBase > 0 || inc.psOther50 > 0 || inc.psOther100 > 0;
+            const psFinal = Math.max(0, ps6) + (inc.psOther50 * 0.5);
+
+            // 2. Statement (6 Months + 5 steps Spike Excel)
+            const stArr = (Array.isArray(inc.stMonths) ? inc.stMonths : [0, 0, 0, 0, 0, 0]).map(v => parseFloat(v) || 0);
+            const stFilled = stArr.filter(v => v > 0);
+            const stCount = stFilled.length;
+            const stSum = stFilled.reduce((a, b) => a + b, 0);
+            const stPct = (inc.stPct > 0 ? inc.stPct : 100) / 100;
+            let stSpikeVal = 0;
+            let stNormalAvg = stCount > 0 ? stSum / stCount : 0;
+            let stDiff = 0;
+            let stAvg12 = 0;
+            let stBaseBeforePct = stNormalAvg;
+
+            if (inc.stHasSpike && stCount >= 2) {
+                stSpikeVal = Math.max(...stFilled);
+                const normalSum = stSum - stSpikeVal;
+                stNormalAvg = normalSum / (stCount - 1);
+                stDiff = Math.max(0, stSpikeVal - stNormalAvg);
+                stAvg12 = stDiff / 12;
+                stBaseBeforePct = stNormalAvg + stAvg12;
+            }
+            const stHas = stCount > 0 || inc.stOther50 > 0 || inc.stOther100 > 0;
+            const stFinal = (stBaseBeforePct * stPct) + (inc.stOther50 * 0.5) + inc.stOther100;
+
+            // 3. Estimate
+            const estHas = inc.estMain > 0 || inc.estOther50 > 0 || inc.estOther100 > 0;
+            const estFinal = inc.estMain + (inc.estOther50 * 0.5) + inc.estOther100;
+
+            // Active income selection
+            const method = (c.id === currentCaseId ? borrowerTab : inc.method) || 'payslip';
+            let borrowerIncome = 0;
+            let borrowerSource = 'ยังไม่กรอก';
+            let borrowerMethod = '';
+            if (method === 'payslip' && psHas) {
+                borrowerIncome = psFinal;
+                borrowerSource = '1. สลิปเงินเดือน';
+                borrowerMethod = 'payslip';
+            } else if (method === 'stmt' && stHas) {
+                borrowerIncome = stFinal;
+                borrowerSource = '2. Statement';
+                borrowerMethod = 'stmt';
+            } else if (method === 'est' && estHas) {
+                borrowerIncome = estFinal;
+                borrowerSource = '3. ประเมินรายได้';
+                borrowerMethod = 'est';
+            } else if (psHas) {
+                borrowerIncome = psFinal;
+                borrowerSource = '1. สลิปเงินเดือน';
+                borrowerMethod = 'payslip';
+            } else if (stHas) {
+                borrowerIncome = stFinal;
+                borrowerSource = '2. Statement';
+                borrowerMethod = 'stmt';
+            } else if (estHas) {
+                borrowerIncome = estFinal;
+                borrowerSource = '3. ประเมินรายได้';
+                borrowerMethod = 'est';
+            }
+
+            // Guarantor
+            const gRaw = inc.gMain + (inc.gOther50 * 0.5) + inc.gOther100;
+            const gFinal = inc.gEnable ? gRaw * (inc.gPct || 0.5) : 0;
+
+            const totalIncome = borrowerIncome + gFinal;
+            const ri = inc.riEnable ? (totalIncome - inc.riExpense - inc.riDebt) : 0;
+
+            return {
+                ps1, ps2, ps3, ps4, ps5, ps6, psFinal,
+                stCount, stSum, stSpikeVal, stNormalAvg, stDiff, stAvg12, stFinal,
+                estFinal,
+                borrowerIncome, borrowerSource, borrowerMethod,
+                gRaw, gFinal,
+                totalIncome, ri
+            };
+        }
+
+        // สร้างข้อความระบุแหล่งอ้างอิงการคำนวณรายได้ (สลิปเงินเดือน / STM / ประเมินรายได้)
+        function getIncomeRefText(c, totals) {
+            const refMap = {
+                payslip: 'คำนวณอ้างอิงจากสลิปเงินเดือน',
+                stmt: 'คำนวณอ้างอิงจาก STM',
+                est: 'คำนวณอ้างอิงจากประเมินรายได้'
+            };
+            if (totals?.borrowerMethod && refMap[totals.borrowerMethod]) {
+                if (totals.borrowerMethod === 'stmt' && c?.income?.stHasSpike && totals.stCount >= 2) {
+                    return 'คำนวณอ้างอิงจาก STM สูตรยอดโดด';
+                }
+                return refMap[totals.borrowerMethod];
+            }
+            // กรณีผู้ใช้บังคับเลือกสถานะตรง/ไม่ตรงเองโดยยังไม่ได้กรอกตัวเลขฝั่ง Excel ให้อ้างอิงจากแท็บที่เลือกอยู่
+            if (c?.matchOverride === 'match' || c?.matchOverride === 'mismatch') {
+                const activeTab = (c?.id === currentCaseId ? borrowerTab : c?.income?.method) || '';
+                return refMap[activeTab] || '';
+            }
+            return '';
+        }
+
+        function getIncomeMatchMeta(c, totals) {
+            const override = c.matchOverride || 'auto';
+            const tol = Number(c.tolerance) || 1;
+            const shortMap = { payslip: ' (สลิป)', stmt: ' (STM)', est: ' (ประเมิน)' };
+            const shortTag = totals?.borrowerMethod ? (shortMap[totals.borrowerMethod] || '') : '';
+            if (override === 'match') {
+                return {
+                    status: 'match',
+                    label: 'ตรงกับที่คำนวณ',
+                    shortLabel: `ตรงกับที่คำนวณ${shortTag}`,
+                    bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-emerald-100 text-emerald-800',
+                    textCls: 'text-emerald-700'
+                };
+            }
+            if (override === 'mismatch') {
+                return {
+                    status: 'mismatch',
+                    label: 'ไม่ตรงกับที่คำนวณ',
+                    shortLabel: `ไม่ตรงกับที่คำนวณ${shortTag}`,
+                    bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-rose-100 text-rose-800',
+                    textCls: 'text-rose-600'
+                };
+            }
+            if (c.appIncome > 0 && totals.borrowerIncome > 0) {
+                const diff = Math.abs(c.appIncome - totals.borrowerIncome);
+                if (diff <= tol) {
+                    return {
+                        status: 'match',
+                        label: 'ตรงกับที่คำนวณ',
+                        shortLabel: `✓ ตรง Excel${shortTag}`,
+                        bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-emerald-100 text-emerald-800',
+                        textCls: 'text-emerald-700'
+                    };
+                }
+                return {
+                    status: 'mismatch',
+                    label: `ไม่ตรงกับที่คำนวณ ต่างกัน ${fmtNum(diff)} บาท`,
+                    shortLabel: `✕ ไม่ตรง ต่าง ${fmtNum(diff)} บ.${shortTag}`,
+                    bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-rose-100 text-rose-800',
+                    textCls: 'text-rose-600'
+                };
+            }
+            return {
+                status: 'pending',
+                label: 'รอตรวจสอบกับที่คำนวณ',
+                shortLabel: totals?.borrowerIncome > 0 ? `รอเทียบใบแอป${shortTag}` : 'รอกรอกเทียบรายได้',
+                bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-600',
+                textCls: 'text-slate-500'
+            };
+        }
+
+        function recalculateAll() {
+            const c = getCurrentCase();
+            if (!c) return;
+            const t = calculateCaseTotals(c);
+
+            // Payslip steps
+            const psStepsEl = document.getElementById('b-ps-steps');
+            if (psStepsEl) {
+                psStepsEl.innerHTML = `
+                    <div>1. รวมรายได้ - ฐาน - โบนัส - อื่นๆ (100%) = <b>${fmtNum(t.ps1)}</b></div>
+                    <div>2. ขั้นที่ 1 ÷ 2 = <b>${fmtNum(t.ps2)}</b></div>
+                    <div>3. เงินได้สุทธิ - ขั้นที่ 2 = <b>${fmtNum(t.ps3)}</b></div>
+                    <div>4. ขั้นที่ 3 - โบนัส = <b>${fmtNum(t.ps4)}</b></div>
+                    <div>5. โบนัส ÷ 12 = <b>${fmtNum(t.ps5)}</b></div>
+                    <div>6. ขั้นที่ 4 + ขั้นที่ 5 = <b>${fmtNum(t.ps6)}</b>${c.income.psOther50 > 0 ? ` + อื่นๆ (50%) = <b class="text-ntl-blue">${fmtNum(t.psFinal)} บาท</b>` : ` → สุทธิ = <b class="text-ntl-blue">${fmtNum(t.psFinal)} บาท</b>`}</div>`;
+            }
+
+            // Statement steps
+            const stStepsEl = document.getElementById('b-st-steps');
+            if (stStepsEl) {
+                if (c.income.stHasSpike && t.stCount >= 2) {
+                    stStepsEl.innerHTML = `
+                        <div>กรอกแล้ว <b>${t.stCount} เดือน</b> (รวม ${fmtNum(t.stSum)} บ.) • <b>โหมดยอดโดด 5 ขั้นตอน Excel</b></div>
+                        <div>1. ยอดโดด = <b>${fmtNum(t.stSpikeVal)}</b> | 2. ปกติเฉลี่ย (${t.stCount - 1} เดือน) = <b>${fmtNum(t.stNormalAvg)}</b></div>
+                        <div>3. ยอดโดดลบปกติ = <b>${fmtNum(t.stDiff)}</b> | 4. เฉลี่ย 12 เดือน = <b>${fmtNum(t.stAvg12)}</b></div>
+                        <div>5. (ปกติ + เฉลี่ย 12 เดือน) × ${c.income.stPct || 100}% + อื่นๆ = <b class="text-ntl-blue">${fmtNum(t.stFinal)} บาท</b></div>`;
+                } else {
+                    stStepsEl.innerHTML = `
+                        <div>กรอกแล้ว <b>${t.stCount} เดือน</b> | ยอดรวม = <b>${fmtNum(t.stSum)} บ.</b> | เฉลี่ย/เดือน = <b>${fmtNum(t.stNormalAvg)} บ.</b></div>
+                        <div>สุทธิ: (${fmtNum(t.stNormalAvg)} × ${c.income.stPct || 100}%) + อื่นๆ 50% (${fmtNum(c.income.stOther50 * 0.5)}) + อื่นๆ 100% (${fmtNum(c.income.stOther100)}) = <b class="text-ntl-blue">${fmtNum(t.stFinal)} บาท</b></div>`;
+                }
+            }
+
+            // Source Badge & Calculated Displays
+            const srcBadge = document.getElementById('calc-source-badge');
+            if (srcBadge) srcBadge.textContent = t.borrowerSource;
+            const borDisp = document.getElementById('calc-borrower-display');
+            if (borDisp) borDisp.textContent = `${fmtNum(t.borrowerIncome)} บาท`;
+            const totDisp = document.getElementById('calc-total-display');
+            if (totDisp) totDisp.textContent = `${fmtNum(t.totalIncome)} บาท`;
+
+            // Guarantor & RI
+            document.getElementById('g-panel-inputs')?.classList.toggle('hidden', !c.income.gEnable);
+            document.getElementById('ri-inputs')?.classList.toggle('hidden', !c.income.riEnable);
+            const riDisp = document.getElementById('ri-display');
+            if (riDisp) {
+                riDisp.classList.toggle('hidden', !c.income.riEnable);
+                if (c.income.riEnable) riDisp.textContent = `RI คงเหลือสุทธิ: ${fmtNum(t.ri)} บาท`;
+            }
+
+            // Match Banner
+            const matchMeta = getIncomeMatchMeta(c, t);
+            const banner = document.getElementById('match-result-banner');
+            const refText = getIncomeRefText(c, t);
+            if (banner) {
+                banner.className = matchMeta.bannerCls;
+                const firstSpan = banner.querySelector('span');
+                if (firstSpan) {
+                    firstSpan.textContent = refText
+                        ? `${matchMeta.label} • ${refText}`
+                        : matchMeta.label;
+                }
+            }
+
+            // Mobile bottom bar
+            const mName = document.getElementById('mobile-bar-name');
+            const mStatus = document.getElementById('mobile-bar-status');
+            if (mName) mName.textContent = getDisplayFullName(c) || 'เคสใหม่';
+            if (mStatus) {
+                mStatus.textContent = matchMeta.shortLabel;
+                mStatus.className = `text-[11px] font-semibold truncate ${matchMeta.textCls}`;
+            }
+
+            updateSummaryUI(c);
+        }
+
+        // ==================== DOCUMENT CHECKLIST (AUTO BY PRODUCT) ====================
+        function getDocCheckSummary(c) {
+            if (!c) return { docs: [], checked: [], missing: [], isComplete: false };
+            const docs = PRODUCT_DOCS[c.product] || [];
+            const map = (c.docsChecked && typeof c.docsChecked === 'object') ? c.docsChecked : {};
+            const checked = docs.filter(name => !!map[name]);
+            const missing = docs.filter(name => !map[name]);
+            return {
+                docs,
+                checked,
+                missing,
+                isComplete: docs.length > 0 && missing.length === 0
+            };
+        }
+
+        function renderDocChecklist(c) {
+            const section = document.getElementById('doc-checklist-section');
+            const label = document.getElementById('doc-checklist-product-label');
+            const grid = document.getElementById('doc-checklist-grid');
+            const statusEl = document.getElementById('doc-checklist-status');
+            if (!section || !grid || !c) return;
+
+            const { docs, checked, missing, isComplete } = getDocCheckSummary(c);
+            if (label) label.textContent = c.product || '-';
+
+            if (docs.length === 0) {
+                section.classList.add('hidden');
+                return;
+            }
+            section.classList.remove('hidden');
+
+            const map = c.docsChecked || {};
+            grid.innerHTML = docs.map((name, idx) => {
+                const isOn = !!map[name];
+                return `<label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border cursor-pointer transition select-none ${isOn ? 'bg-emerald-100/80 border-emerald-400 text-emerald-950 font-semibold' : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-300'}">
+                    <input type="checkbox" ${isOn ? 'checked' : ''} onchange="toggleDocCheck(${idx}, this.checked)" class="w-4 h-4 accent-emerald-600 rounded shrink-0">
+                    <span class="text-xs leading-tight">${idx + 1}. ${escapeHtml(name)}</span>
+                </label>`;
+            }).join('');
+
+            if (statusEl) {
+                if (isComplete) {
+                    statusEl.textContent = `✓ เอกสารครบถ้วน (${checked.length}/${docs.length} รายการ)`;
+                    statusEl.className = 'text-[11px] font-bold rounded-xl px-3 py-1.5 bg-emerald-600 text-white';
+                } else if (checked.length === 0) {
+                    statusEl.textContent = `ยังไม่ได้ติ๊กเช็ค (${docs.length} รายการ) — ขาด: ${missing.join(', ')}`;
+                    statusEl.className = 'text-[11px] font-semibold rounded-xl px-3 py-1.5 bg-white border border-amber-200 text-amber-800';
+                } else {
+                    statusEl.textContent = `ครบแล้ว ${checked.length}/${docs.length} • ขาด: ${missing.join(', ')}`;
+                    statusEl.className = 'text-[11px] font-semibold rounded-xl px-3 py-1.5 bg-amber-50 border border-amber-300 text-amber-900';
+                }
+            }
+        }
+
+        function toggleDocCheck(idx, isChecked) {
+            const c = getCurrentCase();
+            if (!c) return;
+            const docs = PRODUCT_DOCS[c.product] || [];
+            const name = docs[idx];
+            if (!name) return;
+            if (!c.docsChecked || typeof c.docsChecked !== 'object') c.docsChecked = {};
+            c.docsChecked[name] = !!isChecked;
+            c.updatedAt = Date.now();
+            renderDocChecklist(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+        }
+
+        function toggleAllDocs(state) {
+            const c = getCurrentCase();
+            if (!c) return;
+            const docs = PRODUCT_DOCS[c.product] || [];
+            if (docs.length === 0) return;
+            if (!c.docsChecked || typeof c.docsChecked !== 'object') c.docsChecked = {};
+            docs.forEach(name => {
+                c.docsChecked[name] = !!state;
+            });
+            c.updatedAt = Date.now();
+            renderDocChecklist(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+            showToast(state ? 'ติ๊กเอกสารครบทุกรายการแล้ว' : 'ล้างการติ๊กเอกสารแล้ว');
+        }
+
+        // ==================== NUMBERED REMARKS BUILDER ====================
+        function renderRemarkPresets(productKey) {
+            const label = document.getElementById('preset-product-label');
+            const container = document.getElementById('remark-presets-container');
+            if (label) label.textContent = productKey || 'ทั้งหมด';
+            if (!container) return;
+
+            const prodList = REMARK_PRESETS[productKey] || [];
+            activeRemarkPresetTexts = [...prodList, ...REMARK_PRESETS.common];
+
+            container.innerHTML = activeRemarkPresetTexts.map((txt, idx) => {
+                const isDoc = idx < prodList.length;
+                const cls = isDoc
+                    ? 'text-[11px] font-medium px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 transition active:scale-95'
+                    : 'text-[11px] font-medium px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-blue-50 hover:border-blue-200 border border-slate-200 text-slate-700 transition active:scale-95';
+                return `<button type="button" onclick="appendRemarkPresetByIndex(${idx})" class="${cls}">+ ${escapeHtml(txt)}</button>`;
+            }).join('');
+        }
+
+        function appendRemarkPresetByIndex(idx) {
+            const text = activeRemarkPresetTexts[idx];
+            if (text) appendRemarkPreset(text);
+        }
+
+        function renderRemarksList(c) {
+            const container = document.getElementById('remarks-list-container');
+            if (!container || !c) return;
+            if (!Array.isArray(c.remarks) || c.remarks.length === 0) c.remarks = [''];
+
+            container.innerHTML = c.remarks.map((text, idx) => `
+                <div class="flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-ntl-light text-ntl-blue text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}.</span>
+                    <input type="text" value="${escapeHtml(text)}" oninput="updateRemarkRow(${idx}, this.value)" autocomplete="off" placeholder="ระบุหมายเหตุข้อที่ ${idx + 1}..." class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm bg-white outline-none focus:border-ntl-blue">
+                    <button type="button" onclick="removeRemarkRow(${idx})" title="ลบข้อนี้" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition shrink-0">✕</button>
+                </div>
+            `).join('');
+        }
+
+        function addRemarkRow(initialText = '') {
+            const c = getCurrentCase();
+            if (!c) return;
+            if (!Array.isArray(c.remarks)) c.remarks = [];
+            c.remarks.push(String(initialText));
+            c.updatedAt = Date.now();
+            renderRemarksList(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+        }
+
+        function updateRemarkRow(idx, val) {
+            const c = getCurrentCase();
+            if (!c || !Array.isArray(c.remarks)) return;
+            c.remarks[idx] = val;
+            c.updatedAt = Date.now();
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+        }
+
+        function removeRemarkRow(idx) {
+            const c = getCurrentCase();
+            if (!c || !Array.isArray(c.remarks)) return;
+            c.remarks.splice(idx, 1);
+            if (c.remarks.length === 0) c.remarks = [''];
+            c.updatedAt = Date.now();
+            renderRemarksList(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+        }
+
+        function appendRemarkPreset(text) {
+            const c = getCurrentCase();
+            if (!c) return;
+            if (!Array.isArray(c.remarks)) c.remarks = [];
+            const clean = String(text || '').trim();
+            if (!clean) return;
+            const emptyIdx = c.remarks.findIndex(r => !r || r.trim() === '');
+            if (emptyIdx !== -1) c.remarks[emptyIdx] = clean;
+            else c.remarks.push(clean);
+            c.updatedAt = Date.now();
+            renderRemarksList(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+        }
+
+        function clearEmptyOrAllRemarks() {
+            const c = getCurrentCase();
+            if (!c) return;
+            c.remarks = [''];
+            c.updatedAt = Date.now();
+            renderRemarksList(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+            showToast('ล้างรายการหมายเหตุแล้ว');
+        }
+
+        // ==================== LIVE SUMMARY PREVIEW ====================
+        function updateSummaryOptButtons() {
+            Object.keys(SUMMARY_OPT_LABELS).forEach(key => {
+                const btn = document.getElementById(`opt-${key}`);
+                if (!btn) return;
+                const on = !!summaryOpts[key];
+                btn.textContent = `${on ? '✓ ' : '+ '}${SUMMARY_OPT_LABELS[key]}`;
+                btn.className = on
+                    ? 'px-2.5 py-1 rounded-full border border-ntl-orange bg-ntl-orange text-white font-semibold transition'
+                    : 'px-2.5 py-1 rounded-full border border-white/25 bg-white/10 text-blue-100 hover:bg-white/20 transition';
+            });
+        }
+
+        function toggleSummaryOpt(key) {
+            if (!(key in summaryOpts)) return;
+            summaryOpts[key] = !summaryOpts[key];
+            updateSummaryOptButtons();
+            const c = getCurrentCase();
+            if (c) updateSummaryUI(c);
+        }
+
+        function buildCaseSummaryText(c) {
+            if (!c) return '';
+            const t = calculateCaseTotals(c);
+            const matchMeta = getIncomeMatchMeta(c, t);
+            const fullName = getDisplayFullName(c) || '-';
+            const custType = c.customerType || 'ลูกค้าใหม่';
+            const product = getDisplayProduct(c) || '-';
+            const empStatus = getDisplayEmpStatus(c) || '-';
+            const position = (c.position || '').trim() || '-';
+            const primaryIncomeNum = c.appIncome > 0 ? c.appIncome : t.borrowerIncome;
+            const ncb = (c.ncbCode || c.ncbLevel) ? `${c.ncbCode || ''}${c.ncbLevel || ''}` : '-';
+
+            const lines = [];
+            if (summaryOpts.date) lines.push(`วันที่: ${c.date || todayISO()}`);
+            lines.push(`ชื่อ ${fullName} ${custType}`);
+            lines.push(`Product: ${product}`);
+            if (summaryOpts.grade) {
+                lines.push(`เกรด: ${c.grade || '-'} | NCB: ${ncb}${c.contractNo ? ` | สัญญา: ${c.contractNo}` : ''}`);
+            }
+            lines.push(`สถานภาพการทำงาน: ${empStatus} ตำแหน่ง: ${position}`);
+            if (summaryOpts.company && (c.company || '').trim()) {
+                lines.push(`บริษัท/สถานที่ทำงาน: ${c.company.trim()}`);
+            }
+            // แสดงแหล่งอ้างอิงการคำนวณ (สลิปเงินเดือน / STM / ประเมินรายได้) คู่กับสถานะเทียบยอด
+            const refText = getIncomeRefText(c, t);
+            let incomeStatusText = matchMeta.label;
+            if (refText) {
+                incomeStatusText = (matchMeta.status === 'pending' && t.borrowerIncome > 0)
+                    ? `${refText} • รอเทียบยอดใบแอป`
+                    : `${matchMeta.label} • ${refText}`;
+            }
+            lines.push(`รายได้หลัก: ${primaryIncomeNum > 0 ? fmtNum(primaryIncomeNum) + ' บาท' : '-'} (${incomeStatusText})`);
+            if (summaryOpts.excel) {
+                lines.push(`ยอดคำนวณ Excel (${t.borrowerSource}): ${fmtNum(t.borrowerIncome)} บาท${c.income.gEnable ? ` | รวมผู้ค้ำ: ${fmtNum(t.totalIncome)} บาท` : ''}`);
+            }
+            if (summaryOpts.ri && c.income.riEnable) {
+                lines.push(`RI คงเหลือสุทธิ: ${fmtNum(t.ri)} บาท`);
+            }
+
+            const validRemarks = (Array.isArray(c.remarks) ? c.remarks : [])
+                .map(r => (r || '').trim())
+                .filter(Boolean);
+
+            // เพิ่มบรรทัดสรุปสถานะเอกสารอัตโนมัติ (ครบถ้วน / ขาดอะไรบ้าง)
+            if (summaryOpts.docs) {
+                const docSum = getDocCheckSummary(c);
+                if (docSum.docs.length > 0) {
+                    if (docSum.isComplete) {
+                        lines.push('เอกสาร: เอกสารครบถ้วน');
+                    } else {
+                        lines.push(`เอกสาร: ขาด ${docSum.missing.join(', ')}`);
+                    }
+                }
+            }
+
+            lines.push('หมายเหตุ');
+            if (validRemarks.length > 0) {
+                validRemarks.forEach((r, idx) => lines.push(`${idx + 1}. ${r}`));
+            } else {
+                lines.push('1. -');
+            }
+
+            return maskSensitive(lines.join('\n'));
+        }
+
+        function updateSummaryUI(c) {
+            const ta = document.getElementById('summary-preview-textarea');
+            const badge = document.getElementById('preview-mode-badge');
+            const notice = document.getElementById('manual-edit-notice');
+            if (!c || !ta) return;
+
+            if (c.manualSummary) {
+                if (document.activeElement !== ta) ta.value = c.summaryText || buildCaseSummaryText(c);
+                if (badge) {
+                    badge.textContent = 'แก้ไขเอง';
+                    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/30 border border-amber-300/50 text-amber-100 shrink-0';
+                }
+                notice?.classList.remove('hidden');
+            } else {
+                const autoText = buildCaseSummaryText(c);
+                ta.value = autoText;
+                c.summaryText = autoText;
+                if (badge) {
+                    badge.textContent = 'อัตโนมัติ';
+                    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/40 text-emerald-100 shrink-0';
+                }
+                notice?.classList.add('hidden');
+            }
+        }
+
+        function handleManualSummaryEdit() {
+            const c = getCurrentCase();
+            if (!c) return;
+            c.manualSummary = true;
+            c.summaryText = getVal('summary-preview-textarea');
+            c.updatedAt = Date.now();
+            const badge = document.getElementById('preview-mode-badge');
+            const notice = document.getElementById('manual-edit-notice');
+            if (badge) {
+                badge.textContent = 'แก้ไขเอง';
+                badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/30 border border-amber-300/50 text-amber-100 shrink-0';
+            }
+            notice?.classList.remove('hidden');
+            scheduleCloudSave(c);
+        }
+
+        function resetSummaryToAuto() {
+            const c = getCurrentCase();
+            if (!c) return;
+            c.manualSummary = false;
+            c.updatedAt = Date.now();
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+            showToast('กลับมาอัปเดตข้อความสรุปอัตโนมัติแล้ว');
+        }
+
+        function copyCurrentSummary() {
+            const c = getCurrentCase();
+            if (!c) return;
+            const text = c.manualSummary ? (getVal('summary-preview-textarea') || c.summaryText) : buildCaseSummaryText(c);
+            copyTextWithAutoClear(text, 'คัดลอกสรุปเคสแล้ว (ล้างอัตโนมัติใน 60 วิ)');
+        }
+
+        // ==================== DAILY SUMMARY MODAL ====================
+        function openDailySummaryModal() {
+            renderDailySummaryContent(dailySummaryMode || 'today');
+            document.getElementById('daily-summary-modal')?.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeDailySummaryModal() {
+            document.getElementById('daily-summary-modal')?.classList.add('hidden');
+        }
+
+        function renderDailySummaryContent(mode) {
+            dailySummaryMode = mode === 'all' ? 'all' : 'today';
+            const btnToday = document.getElementById('daily-filter-today');
+            const btnAll = document.getElementById('daily-filter-all');
+            if (btnToday) btnToday.className = dailySummaryMode === 'today' ? 'px-3 py-1.5 rounded-xl bg-ntl-blue text-white text-xs font-semibold' : 'px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold';
+            if (btnAll) btnAll.className = dailySummaryMode === 'all' ? 'px-3 py-1.5 rounded-xl bg-ntl-blue text-white text-xs font-semibold' : 'px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold';
+
+            const today = todayISO();
+            const list = dailySummaryMode === 'today'
+                ? cases.filter(c => c.date === today && !c._isPlaceholder)
+                : cases.filter(c => !c._isPlaceholder);
+
+            const targetList = list.length > 0 ? list : (dailySummaryMode === 'all' ? cases : []);
+            const text = targetList.length > 0
+                ? targetList.map((c, i) => `=== เคสที่ ${i + 1} ===\n${c.manualSummary && c.summaryText ? maskSensitive(c.summaryText) : buildCaseSummaryText(c)}`).join('\n\n')
+                : 'ยังไม่มีเคสที่บันทึกข้อมูลในหมวดนี้ครับ';
+            setVal('daily-summary-textarea', text);
+        }
+
+        // ==================== EXPLANATION LETTER IMAGE SUMMARIZER (GEMINI VISION) ====================
+        function initLetterDropAndPaste() {
+            const dropzone = document.getElementById('letter-dropzone');
+            if (dropzone) {
+                ['dragenter', 'dragover'].forEach(ev => {
+                    dropzone.addEventListener(ev, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropzone.classList.add('border-indigo-500', 'bg-indigo-100/70');
+                    });
+                });
+                ['dragleave', 'drop'].forEach(ev => {
+                    dropzone.addEventListener(ev, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropzone.classList.remove('border-indigo-500', 'bg-indigo-100/70');
+                    });
+                });
+                dropzone.addEventListener('drop', (e) => {
+                    const files = Array.from(e.dataTransfer?.files || []);
+                    if (files.length > 0) processLetterFiles(files);
+                });
+            }
+
+            // Support Ctrl+V pasting screenshots of explanation letters directly
+            window.addEventListener('paste', (e) => {
+                const mainApp = document.getElementById('main-app');
+                if (!mainApp || mainApp.classList.contains('hidden')) return;
+                const items = Array.from(e.clipboardData?.items || []);
+                const imageFiles = items
+                    .filter(item => item.type && item.type.startsWith('image/'))
+                    .map(item => item.getAsFile())
+                    .filter(Boolean);
+                if (imageFiles.length > 0) {
+                    e.preventDefault();
+                    processLetterFiles(imageFiles);
+                }
+            });
+        }
+
+        function handleLetterFilesSelected(event) {
+            const files = Array.from(event.target?.files || []);
+            if (files.length > 0) processLetterFiles(files);
+            if (event.target) event.target.value = '';
+        }
+
+        function compressImageFileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ภาพได้'));
+                reader.onload = () => {
+                    const rawDataUrl = reader.result;
+                    const img = new Image();
+                    img.onerror = () => {
+                        const parts = String(rawDataUrl).split(',');
+                        resolve({
+                            mimeType: file.type || 'image/jpeg',
+                            base64: parts[1] || '',
+                            previewUrl: rawDataUrl
+                        });
+                    };
+                    img.onload = () => {
+                        try {
+                            const maxSide = 1600;
+                            let { width, height } = img;
+                            if (width > maxSide || height > maxSide) {
+                                const scale = maxSide / Math.max(width, height);
+                                width = Math.round(width * scale);
+                                height = Math.round(height * scale);
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = width;
+                            canvas.height = height;
+                            const ctx = canvas.getContext('2d');
+                            ctx.fillStyle = '#FFFFFF';
+                            ctx.fillRect(0, 0, width, height);
+                            ctx.drawImage(img, 0, 0, width, height);
+                            const outUrl = canvas.toDataURL('image/jpeg', 0.85);
+                            const outBase64 = outUrl.split(',')[1] || '';
+                            resolve({ mimeType: 'image/jpeg', base64: outBase64, previewUrl: outUrl });
+                        } catch (err) {
+                            const parts = String(rawDataUrl).split(',');
+                            resolve({
+                                mimeType: file.type || 'image/jpeg',
+                                base64: parts[1] || '',
+                                previewUrl: rawDataUrl
+                            });
+                        }
+                    };
+                    img.src = rawDataUrl;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function processLetterFiles(files) {
+            const errBox = document.getElementById('letter-error-box');
+            if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+
+            const validFiles = files.filter(f => f.type && f.type.startsWith('image/'));
+            if (validFiles.length === 0) {
+                showLetterError('กรุณาแนบเฉพาะไฟล์รูปภาพ (JPG, PNG, WebP) หรือแคปหน้าจอหนังสือชี้แจงครับ');
+                return;
+            }
+            const remainingSlots = 4 - letterImages.length;
+            if (remainingSlots <= 0) {
+                showToast('แนบได้สูงสุด 4 ภาพต่อครั้ง (กดล้างภาพเก่าก่อนเพิ่มใหม่ครับ)');
+                return;
+            }
+
+            const toProcess = validFiles.slice(0, remainingSlots);
+            let added = 0;
+            for (const file of toProcess) {
+                try {
+                    const processed = await compressImageFileToBase64(file);
+                    if (!processed.base64) continue;
+                    letterImages.push({
+                        id: 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                        name: file.name || `ภาพที่ ${letterImages.length + 1}`,
+                        mimeType: processed.mimeType,
+                        base64: processed.base64,
+                        previewUrl: processed.previewUrl
+                    });
+                    added++;
+                } catch (err) {
+                    showLetterError(err?.message || 'เกิดข้อผิดพลาดขณะโหลดภาพ');
+                }
+            }
+            if (added > 0) {
+                renderLetterThumbnails();
+                showToast(`แนบภาพหนังสือชี้แจงแล้ว ${added} ภาพ`);
+            }
+        }
+
+        function removeLetterImage(imgId) {
+            letterImages = letterImages.filter(x => x.id !== imgId);
+            renderLetterThumbnails();
+        }
+
+        function clearLetterAttachments(showMsg = true) {
+            letterImages = [];
+            lastLetterResult = null;
+            const fileInput = document.getElementById('letter-file-input');
+            if (fileInput) fileInput.value = '';
+            const focusEl = document.getElementById('letter-focus-input');
+            if (focusEl) focusEl.value = '';
+            const errBox = document.getElementById('letter-error-box');
+            if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+            const resBox = document.getElementById('letter-result-box');
+            if (resBox) resBox.classList.add('hidden');
+            renderLetterThumbnails();
+            if (showMsg) showToast('ล้างภาพและผลสรุปหนังสือชี้แจงจาก RAM แล้ว');
+        }
+
+        function renderLetterThumbnails() {
+            const badge = document.getElementById('letter-count-badge');
+            const wrap = document.getElementById('letter-preview-wrap');
+            const grid = document.getElementById('letter-thumbs-grid');
+            if (badge) badge.textContent = `${letterImages.length}/4 ภาพ`;
+            if (!wrap || !grid) return;
+
+            if (letterImages.length === 0) {
+                wrap.classList.add('hidden');
+                grid.innerHTML = '';
+                return;
+            }
+            wrap.classList.remove('hidden');
+            grid.innerHTML = letterImages.map((img, idx) => `
+                <div class="relative group rounded-xl overflow-hidden border border-indigo-200 bg-slate-100 aspect-[4/3]">
+                    <img src="${img.previewUrl}" alt="หน้า ${idx + 1}" class="w-full h-full object-cover">
+                    <span class="absolute bottom-1 left-1 text-[10px] font-bold bg-black/65 text-white px-1.5 py-0.5 rounded-md">หน้า ${idx + 1}</span>
+                    <button type="button" onclick="removeLetterImage('${escapeHtml(img.id)}')" title="ลบภาพนี้" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center shadow">✕</button>
+                </div>
+            `).join('');
+        }
+
+        function setLetterSummaryMode(mode) {
+            letterSummaryMode = mode === 'detail' ? 'detail' : 'keywords';
+            const kwBtn = document.getElementById('letter-mode-keywords');
+            const dtBtn = document.getElementById('letter-mode-detail');
+            const activeCls = 'py-1.5 rounded-lg bg-white text-indigo-700 shadow-sm transition';
+            const inactiveCls = 'py-1.5 rounded-lg text-slate-500 hover:text-slate-700 transition';
+            if (kwBtn) kwBtn.className = letterSummaryMode === 'keywords' ? activeCls : inactiveCls;
+            if (dtBtn) dtBtn.className = letterSummaryMode === 'detail' ? activeCls : inactiveCls;
+        }
+
+        function showLetterError(msg) {
+            const box = document.getElementById('letter-error-box');
+            if (!box) return;
+            box.textContent = msg;
+            box.classList.remove('hidden');
+        }
+
+        async function fetchGeminiWithBackoff(url, payload, maxRetries = 3) {
+            const delays = [1000, 2000, 4000];
+            let lastErr = null;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (response.ok) return await response.json();
+
+                    if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+                        await new Promise(r => setTimeout(r, delays[attempt] || 4000));
+                        continue;
+                    }
+                    let errMsg = `HTTP ${response.status}`;
+                    try {
+                        const errJson = await response.json();
+                        errMsg = errJson?.error?.message || errMsg;
+                    } catch (e) {}
+                    const err = new Error(errMsg);
+                    err.status = response.status;
+                    throw err;
+                } catch (err) {
+                    lastErr = err;
+                    if (!err.status && attempt < maxRetries) {
+                        await new Promise(r => setTimeout(r, delays[attempt] || 4000));
+                        continue;
+                    }
+                    throw err;
+                }
+            }
+            throw lastErr || new Error('ไม่สามารถติดต่อบริการ AI ได้');
+        }
+
+        async function analyzeLetterImages() {
+            if (isAnalyzingLetter) return;
+            if (letterImages.length === 0) {
+                showLetterError('กรุณาแนบภาพหนังสือชี้แจงอย่างน้อย 1 ภาพก่อนกดสรุปครับ');
+                return;
+            }
+
+            isAnalyzingLetter = true;
+            const btn = document.getElementById('letter-analyze-btn');
+            const loadingBox = document.getElementById('letter-loading-box');
+            const errBox = document.getElementById('letter-error-box');
+            const resBox = document.getElementById('letter-result-box');
+
+            if (btn) btn.disabled = true;
+            loadingBox?.classList.remove('hidden');
+            errBox?.classList.add('hidden');
+            resBox?.classList.add('hidden');
+
+            try {
+                const focusNote = getVal('letter-focus-input').trim();
+                const curCase = getCurrentCase();
+                const productCtx = curCase ? getDisplayProduct(curCase) : '';
+
+                const systemPrompt = [
+                    'คุณคือผู้ช่วยนักวิเคราะห์สินเชื่ออาวุโสในประเทศไทย',
+                    'หน้าที่: อ่านข้อความจากภาพ "หนังสือชี้แจง" (รองรับทั้งตัวพิมพ์และลายมือเขียนภาษาไทย) แล้วสรุปออกมาเป็นคีย์เวิร์ดสั้น กระชับ ได้ใจความ พร้อมนำไปวางในช่อง "หมายเหตุ" ของใบสรุปเคสส่งงาน',
+                    'กฎสำคัญด้านความปลอดภัย: ห้ามระบุเลขบัตรประชาชน 13 หลัก หรือเลขบัญชีธนาคารเต็มๆ หากพบในเอกสารให้ปกปิดเป็น xxxx-xx-1234',
+                    'กฎความถูกต้อง: ห้ามเดาข้อมูลที่ไม่มีในภาพ หากจุดใดลายมือไม่ชัดเจนหรือเบลอ ให้เขียนว่า [อ่านไม่ชัด] และแจ้งใน missingOrWarning',
+                    'ใช้ภาษาไทยสไตล์วิเคราะห์สินเชื่อ เช่น "ชี้แจงค้างชำระช่วง ต.ค. 68 เนื่องจากเจ็บป่วย", "ปัจจุบันกลับทำงานปกติแล้ว", "แนบสลิป/เอกสารยืนยันแล้ว"'
+                ].join('\n');
+
+                const modeInstruction = letterSummaryMode === 'detail'
+                    ? 'ให้สกัดคีย์เวิร์ดแบบแยกประเด็นละเอียด 4–8 ข้อ (ครอบคลุมสาเหตุ ช่วงเวลา สถานะปัจจุบัน และหลักฐานที่อ้างอิง)'
+                    : 'ให้สกัดคีย์เวิร์ดแบบสั้นกระชับที่สุด 3–6 ข้อ (ข้อละไม่เกิน 12–15 คำ เพื่อนำไปใส่ช่องหมายเหตุ 1. 2. 3. ได้ทันที)';
+
+                const promptText = [
+                    `อ่านภาพหนังสือชี้แจงทั้งหมด ${letterImages.length} ภาพนี้แล้วสรุปเป็น JSON ตามโครงสร้างที่กำหนด`,
+                    modeInstruction,
+                    productCtx ? `บริบทผลิตภัณฑ์: ${productCtx}` : null,
+                    focusNote ? `หัวข้อที่ผู้ใช้ต้องการให้เน้นเป็นพิเศษ: ${focusNote}` : null
+                ].filter(Boolean).join('\n');
+
+                const parts = [{ text: promptText }];
+                for (const img of letterImages) {
+                    parts.push({
+                        inlineData: {
+                            mimeType: img.mimeType,
+                            data: img.base64
+                        }
+                    });
+                }
+
+                // Leave apiKey empty so Canvas automatically injects it at runtime; optional custom key supports GitHub Pages
+                const apiKey = getVal('ai-custom-key').trim() || '';
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ role: 'user', parts }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        responseSchema: {
+                            type: 'OBJECT',
+                            properties: {
+                                docType: { type: 'STRING' },
+                                shortSummary: { type: 'STRING' },
+                                keywords: {
+                                    type: 'ARRAY',
+                                    items: { type: 'STRING' }
+                                },
+                                missingOrWarning: {
+                                    type: 'ARRAY',
+                                    items: { type: 'STRING' }
+                                }
+                            },
+                            propertyOrdering: ['docType', 'shortSummary', 'keywords', 'missingOrWarning']
+                        }
+                    }
+                };
+
+                const result = await fetchGeminiWithBackoff(apiUrl, payload, 3);
+                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                if (!rawText) throw new Error('ไม่ได้รับคำตอบจาก AI กรุณาลองใหม่อีกครั้ง');
+
+                let parsed;
+                try {
+                    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+                    parsed = JSON.parse(cleaned);
+                } catch (e) {
+                    const lines = rawText.split('\n').map(l => l.replace(/^[-•*\d.)\s]+/, '').trim()).filter(Boolean);
+                    parsed = {
+                        docType: 'หนังสือชี้แจง',
+                        shortSummary: lines[0] || '',
+                        keywords: lines.slice(0, 6),
+                        missingOrWarning: []
+                    };
+                }
+
+                lastLetterResult = {
+                    docType: maskSensitive(String(parsed?.docType || 'หนังสือชี้แจง').trim()),
+                    shortSummary: maskSensitive(String(parsed?.shortSummary || '').trim()),
+                    keywords: (Array.isArray(parsed?.keywords) ? parsed.keywords : [])
+                        .map(k => maskSensitive(String(k || '').trim()))
+                        .filter(Boolean),
+                    missingOrWarning: (Array.isArray(parsed?.missingOrWarning) ? parsed.missingOrWarning : [])
+                        .map(w => maskSensitive(String(w || '').trim()))
+                        .filter(Boolean)
+                };
+
+                renderLetterResult();
+                showToast(`สรุปคีย์เวิร์ดได้ ${lastLetterResult.keywords.length} ข้อแล้ว`);
+            } catch (err) {
+                if (err?.status === 400 || err?.status === 401 || err?.status === 403) {
+                    showLetterError(`เชื่อมต่อ AI ไม่สำเร็จ (${err.message}) — หากเปิดใช้งานบนเว็บนอกหน้า Preview (เช่น GitHub Pages) กรุณากรอก Gemini API Key ในช่อง "ตั้งค่า Gemini API Key" ด้านล่างครับ`);
+                } else {
+                    showLetterError(`สรุปภาพไม่สำเร็จ: ${err?.message || 'กรุณาลองใหม่อีกครั้ง'}`);
+                }
+            } finally {
+                isAnalyzingLetter = false;
+                if (btn) btn.disabled = false;
+                loadingBox?.classList.add('hidden');
+            }
+        }
+
+        function renderLetterResult() {
+            const box = document.getElementById('letter-result-box');
+            if (!box || !lastLetterResult) return;
+
+            const docTypeEl = document.getElementById('letter-doc-type');
+            if (docTypeEl) docTypeEl.textContent = lastLetterResult.docType || 'หนังสือชี้แจง';
+            const sumEl = document.getElementById('letter-short-summary');
+            if (sumEl) {
+                sumEl.textContent = lastLetterResult.shortSummary || 'ไม่พบข้อความสรุปเพิ่มเติม';
+                sumEl.classList.toggle('hidden', !lastLetterResult.shortSummary);
+            }
+
+            const kwContainer = document.getElementById('letter-keywords-container');
+            if (kwContainer) {
+                kwContainer.innerHTML = lastLetterResult.keywords.length > 0
+                    ? lastLetterResult.keywords.map((kw, idx) =>
+                        `<button type="button" onclick="addSingleLetterKeyword(${idx})" class="text-left text-[11px] font-medium px-2.5 py-1.5 rounded-xl bg-white hover:bg-indigo-600 hover:text-white border border-indigo-200 text-indigo-900 shadow-sm transition active:scale-95">+ ${escapeHtml(kw)}</button>`
+                    ).join('')
+                    : '<p class="text-[11px] text-slate-400">ไม่พบคีย์เวิร์ดในภาพนี้ ลองถ่ายให้ชัดขึ้นหรือแนบภาพใหม่ครับ</p>';
+            }
+
+            const warnWrap = document.getElementById('letter-warnings-wrap');
+            const warnList = document.getElementById('letter-warnings-list');
+            if (warnWrap && warnList) {
+                if (lastLetterResult.missingOrWarning.length > 0) {
+                    warnWrap.classList.remove('hidden');
+                    warnList.innerHTML = lastLetterResult.missingOrWarning.map((w, idx) =>
+                        `<button type="button" onclick="addLetterWarningToRemark(${idx})" class="text-left text-[11px] font-medium px-2.5 py-1 rounded-xl bg-white hover:bg-amber-600 hover:text-white border border-amber-300 text-amber-900 transition active:scale-95">+ ${escapeHtml(w)}</button>`
+                    ).join('');
+                } else {
+                    warnWrap.classList.add('hidden');
+                    warnList.innerHTML = '';
+                }
+            }
+
+            box.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function addSingleLetterKeyword(idx) {
+            const text = lastLetterResult?.keywords?.[idx];
+            if (!text) return;
+            appendRemarkPreset(text);
+            showToast('เพิ่มคีย์เวิร์ดลงหมายเหตุแล้ว');
+        }
+
+        function addLetterWarningToRemark(idx) {
+            const text = lastLetterResult?.missingOrWarning?.[idx];
+            if (!text) return;
+            appendRemarkPreset(text);
+            showToast('เพิ่มข้อควรสังเกตลงหมายเหตุแล้ว');
+        }
+
+        function addAllLetterKeywordsToRemarks() {
+            const c = getCurrentCase();
+            if (!c || !lastLetterResult || lastLetterResult.keywords.length === 0) return;
+            if (!Array.isArray(c.remarks)) c.remarks = [];
+
+            let added = 0;
+            for (const kw of lastLetterResult.keywords) {
+                const clean = kw.trim();
+                if (!clean || c.remarks.some(r => (r || '').trim() === clean)) continue;
+                const emptyIdx = c.remarks.findIndex(r => !r || r.trim() === '');
+                if (emptyIdx !== -1) c.remarks[emptyIdx] = clean;
+                else c.remarks.push(clean);
+                added++;
+            }
+
+            if (added > 0) {
+                c.updatedAt = Date.now();
+                renderRemarksList(c);
+                updateSummaryUI(c);
+                scheduleCloudSave(c);
+                showToast(`เพิ่ม ${added} คีย์เวิร์ดลงหมายเหตุเรียบร้อยแล้ว`);
+            } else {
+                showToast('คีย์เวิร์ดทั้งหมดถูกใส่ลงหมายเหตุแล้วครับ');
+            }
+        }
+
+        function copyLetterKeywords() {
+            if (!lastLetterResult) return;
+            const lines = [];
+            if (lastLetterResult.docType) lines.push(`[${lastLetterResult.docType}]`);
+            if (lastLetterResult.shortSummary) lines.push(lastLetterResult.shortSummary);
+            lastLetterResult.keywords.forEach((kw, idx) => lines.push(`${idx + 1}. ${kw}`));
+            copyTextWithAutoClear(lines.join('\n'), 'คัดลอกคีย์เวิร์ดแล้ว (ล้างอัตโนมัติใน 60 วิ)');
+        }
+
+        // ==================== BOOT ====================
+        window.addEventListener('DOMContentLoaded', () => {
+            renderRemarkPresets('Product 20 (ซื้อขาย)');
+            renderDocChecklist(makeEmptyCase());
+            updateSummaryOptButtons();
+            initLetterDropAndPaste();
+            if (window.lucide) lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
