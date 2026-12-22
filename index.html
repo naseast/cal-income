@@ -523,19 +523,9 @@
 
                     <!-- Panel 3: Estimate -->
                     <div id="bpanel-est" class="hidden space-y-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <div>
-                                <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">ประเมินรายได้หลัก</label>
-                                <input id="b-est-main" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm bg-white outline-none">
-                            </div>
-                            <div>
-                                <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">อื่นๆ (คิด 50%)</label>
-                                <input id="b-est-other50" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-amber-300 px-2.5 py-1.5 text-sm bg-white outline-none">
-                            </div>
-                            <div>
-                                <label class="block text-[10px] font-semibold text-emerald-800 mb-0.5">อื่นๆ (คิด 100%)</label>
-                                <input id="b-est-other100" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-emerald-300 px-2.5 py-1.5 text-sm bg-white outline-none">
-                            </div>
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-700 mb-0.5">ประเมินรายได้หลัก (สาขาคำนวณมาให้)</label>
+                            <input id="b-est-main" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white outline-none focus:border-ntl-blue">
                         </div>
                     </div>
 
@@ -1993,8 +1983,6 @@
             setVal('b-st-other100', inc.stOther100 || '');
 
             setVal('b-est-main', inc.estMain || '');
-            setVal('b-est-other50', inc.estOther50 || '');
-            setVal('b-est-other100', inc.estOther100 || '');
 
             const gEnableEl = document.getElementById('g-enable');
             if (gEnableEl) gEnableEl.checked = !!inc.gEnable;
@@ -2166,8 +2154,8 @@
             inc.stOther100 = numVal('b-st-other100');
 
             inc.estMain = numVal('b-est-main');
-            inc.estOther50 = numVal('b-est-other50');
-            inc.estOther100 = numVal('b-est-other100');
+            inc.estOther50 = 0;
+            inc.estOther100 = 0;
 
             inc.gEnable = !!document.getElementById('g-enable')?.checked;
             inc.gPct = parseFloat(getVal('g-pct')) || 0.5;
@@ -2221,8 +2209,8 @@
             const stFinal = (stBaseBeforePct * stPct) + (inc.stOther50 * 0.5) + inc.stOther100;
 
             // 3. Estimate
-            const estHas = inc.estMain > 0 || inc.estOther50 > 0 || inc.estOther100 > 0;
-            const estFinal = inc.estMain + (inc.estOther50 * 0.5) + inc.estOther100;
+            const estHas = inc.estMain > 0;
+            const estFinal = inc.estMain;
 
             // Active income selection
             const method = (c.id === currentCaseId ? borrowerTab : inc.method) || 'payslip';
@@ -2275,13 +2263,13 @@
         // สร้างข้อความระบุแหล่งอ้างอิงการคำนวณรายได้ (สลิปเงินเดือน / STM / ประเมินรายได้)
         function getIncomeRefText(c, totals) {
             const refMap = {
-                payslip: 'คำนวณอ้างอิงจากสลิปเงินเดือน',
-                stmt: 'คำนวณอ้างอิงจาก STM',
-                est: 'คำนวณอ้างอิงจากประเมินรายได้'
+                payslip: 'อ้างอิงจากสลิปเงินเดือน',
+                stmt: 'อ้างอิงจาก STM',
+                est: 'อ้างอิงจากประเมินรายได้'
             };
             if (totals?.borrowerMethod && refMap[totals.borrowerMethod]) {
                 if (totals.borrowerMethod === 'stmt' && c?.income?.stHasSpike && totals.stCount >= 2) {
-                    return 'คำนวณอ้างอิงจาก STM สูตรยอดโดด';
+                    return 'อ้างอิงจาก STM สูตรยอดโดด';
                 }
                 return refMap[totals.borrowerMethod];
             }
@@ -2329,8 +2317,8 @@
                 }
                 return {
                     status: 'mismatch',
-                    label: `ไม่ตรงกับที่คำนวณ ต่างกัน ${fmtNum(diff)} บาท`,
-                    shortLabel: `✕ ไม่ตรง ต่าง ${fmtNum(diff)} บ.${shortTag}`,
+                    label: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(totals.borrowerIncome)} บาท`,
+                    shortLabel: `✕ ไม่ตรง คำนวณได้ ${fmtNum(totals.borrowerIncome)} บ.${shortTag}`,
                     bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-rose-100 text-rose-800',
                     textCls: 'text-rose-600'
                 };
@@ -2403,7 +2391,7 @@
                 const firstSpan = banner.querySelector('span');
                 if (firstSpan) {
                     firstSpan.textContent = refText
-                        ? `${matchMeta.label} • ${refText}`
+                        ? `${matchMeta.label} ${refText}`
                         : matchMeta.label;
                 }
             }
@@ -2635,7 +2623,7 @@
             const lines = [];
             if (summaryOpts.date) lines.push(`วันที่: ${c.date || todayISO()}`);
             lines.push(`ชื่อ ${fullName} ${custType}`);
-            lines.push(`Product: ${product}`);
+            lines.push(`${product}`);
             if (summaryOpts.grade) {
                 lines.push(`เกรด: ${c.grade || '-'} | NCB: ${ncb}${c.contractNo ? ` | สัญญา: ${c.contractNo}` : ''}`);
             }
@@ -2649,7 +2637,7 @@
             if (refText) {
                 incomeStatusText = (matchMeta.status === 'pending' && t.borrowerIncome > 0)
                     ? `${refText} • รอเทียบยอดใบแอป`
-                    : `${matchMeta.label} • ${refText}`;
+                    : `${matchMeta.label} ${refText}`;
             }
             lines.push(`รายได้หลัก: ${primaryIncomeNum > 0 ? fmtNum(primaryIncomeNum) + ' บาท' : '-'} (${incomeStatusText})`);
             if (summaryOpts.excel) {
@@ -2668,18 +2656,15 @@
                 const docSum = getDocCheckSummary(c);
                 if (docSum.docs.length > 0) {
                     if (docSum.isComplete) {
-                        lines.push('เอกสาร: เอกสารครบถ้วน');
+                        lines.push('เอกสารครบถ้วน');
                     } else {
                         lines.push(`เอกสาร: ขาด ${docSum.missing.join(', ')}`);
                     }
                 }
             }
 
-            lines.push('หมายเหตุ');
             if (validRemarks.length > 0) {
                 validRemarks.forEach((r, idx) => lines.push(`${idx + 1}. ${r}`));
-            } else {
-                lines.push('1. -');
             }
 
             return maskSensitive(lines.join('\n'));
