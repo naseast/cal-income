@@ -241,7 +241,18 @@
                         <input id="filter-search" oninput="renderCaseList()" type="text" autocomplete="off" placeholder="ค้นหาชื่อ..." class="w-full rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs bg-slate-50 outline-none focus:border-ntl-blue">
                     </div>
 
-                    <div id="case-list-container" class="space-y-2 max-h-[calc(100vh-270px)] overflow-y-auto pr-1"></div>
+                    <!-- ปุ่มสำรอง / นำเข้าข้อมูล (ป้องกันข้อมูลหายถาวรเวลาอัปเดตเว็บ) -->
+                    <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100">
+                        <button type="button" onclick="exportCasesBackup()" class="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 text-slate-600 hover:text-ntl-blue text-[11px] font-semibold py-1.5 px-2 transition">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> สำรองไฟล์
+                        </button>
+                        <label class="cursor-pointer inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 text-slate-600 hover:text-emerald-700 text-[11px] font-semibold py-1.5 px-2 transition">
+                            <i data-lucide="upload" class="w-3.5 h-3.5"></i> นำเข้าไฟล์
+                            <input type="file" accept=".json,application/json" onchange="importCasesBackup(event)" class="hidden">
+                        </label>
+                    </div>
+
+                    <div id="case-list-container" class="space-y-2 max-h-[calc(100vh-310px)] overflow-y-auto pr-1"></div>
                 </div>
             </aside>
 
@@ -955,6 +966,7 @@
         };
 
         // ==================== RAM-ONLY APPLICATION STATE ====================
+        const LOCAL_BACKUP_KEY = 'ntl_quick_summary_cases_v1';
         let cases = [];
         let currentCaseId = null;
         let authMode = 'login';
@@ -1224,9 +1236,9 @@
             const side = document.getElementById('side-sync-detail');
             if (side) {
                 if (isOfflineMode || !authUser) {
-                    side.textContent = 'กำลังใช้งานโหมดออฟไลน์ (RAM Only) ข้อมูลจะไม่ส่งขึ้น Cloud และจะล้างทันทีเมื่อปิดหน้าเว็บหรือล็อกหน้าจอ';
+                    side.textContent = 'กำลังใช้งานโหมดออฟไลน์ • ระบบบันทึกข้อมูลลงเครื่องให้อัตโนมัติ รีเฟรชหรืออัปเดตเว็บใหม่ข้อมูลเดิมจะยังอยู่ครับ';
                 } else {
-                    side.textContent = `สถานะล่าสุด: ${text} • บัญชี ${formatDisplayUsername(authUser.email)} • ห้องข้อมูล ${FIRESTORE_SUBCOLLECTION} (ซิงก์ Real-time อัตโนมัติ)`;
+                    side.textContent = `สถานะล่าสุด: ${text} • บัญชี ${formatDisplayUsername(authUser.email)} • ห้องข้อมูล ${FIRESTORE_SUBCOLLECTION} (ซิงก์ Real-time + สำรองในเครื่องอัตโนมัติ)`;
                 }
             }
         }
@@ -1388,9 +1400,11 @@
             isOfflineMode = true;
             authUser = null;
             cryptoKey = null;
+            loadCasesFromLocalBackup();
             enterMainApp();
-            setSyncBadge('โหมดออฟไลน์ (RAM)', 'emerald');
-            showToast('เข้าสู่โหมดออฟไลน์ (RAM Only) เรียบร้อยแล้ว');
+            setSyncBadge('บันทึกในเครื่องอัตโนมัติ', 'emerald');
+            const realCount = cases.filter(c => !c._isPlaceholder).length;
+            showToast(realCount > 0 ? `กู้คืนข้อมูลเดิมในเครื่อง ${realCount} เคสเรียบร้อยแล้ว` : 'เข้าสู่โหมดออฟไลน์ (บันทึกในเครื่องอัตโนมัติ) เรียบร้อยแล้ว');
         }
 
         function enterMainApp() {
@@ -1458,8 +1472,10 @@
         }
 
         function scheduleCloudSave(c) {
-            if (!authUser || isOfflineMode || !c) return;
+            if (!c) return;
             c._isPlaceholder = false;
+            saveCasesToLocalBackup();
+            if (!authUser || isOfflineMode) return;
             c._cloudSynced = false;
             pendingCaseIds.add(c.id);
             updateCaseSyncBadge(c);
@@ -1470,20 +1486,123 @@
             }, 400);
         }
 
+        // ==================== LOCAL AUTO-SAVE & BACKUP (JSON) ====================
+        function saveCasesToLocalBackup() {
+            try {
+                const payload = cases
+                    .filter(c => !c._isPlaceholder)
+                    .map(c => {
+                        const clean = { ...c };
+                        delete clean._isPlaceholder;
+                        return clean;
+                    });
+                localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify({
+                    version: APP_VERSION,
+                    savedAt: Date.now(),
+                    cases: payload
+                }));
+            } catch (e) {
+                console.warn('Local auto-save failed:', e);
+            }
+        }
+
+        function loadCasesFromLocalBackup() {
+            try {
+                const raw = localStorage.getItem(LOCAL_BACKUP_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                const list = Array.isArray(parsed?.cases) ? parsed.cases : (Array.isArray(parsed) ? parsed : []);
+                if (list.length > 0) {
+                    cases = list.map(c => {
+                        const norm = normalizeCase(c);
+                        norm._isPlaceholder = false;
+                        return norm;
+                    });
+                    cases.sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt));
+                    currentCaseId = cases[0].id;
+                }
+            } catch (e) {
+                console.warn('Local auto-load failed:', e);
+            }
+        }
+
+        function exportCasesBackup() {
+            const list = cases.filter(c => !c._isPlaceholder).map(c => {
+                const clean = { ...c };
+                delete clean._isPlaceholder;
+                return clean;
+            });
+            if (list.length === 0) {
+                showToast('ยังไม่มีเคสที่กรอกข้อมูลให้สำรองครับ');
+                return;
+            }
+            const blob = new Blob([JSON.stringify({ version: APP_VERSION, exportedAt: new Date().toISOString(), cases: list }, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `quick-summary-backup-${todayISO()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`ดาวน์โหลดไฟล์สำรอง ${list.length} เคสเรียบร้อยแล้ว`);
+        }
+
+        function importCasesBackup(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const parsed = JSON.parse(String(reader.result || '{}'));
+                    const list = Array.isArray(parsed?.cases) ? parsed.cases : (Array.isArray(parsed) ? parsed : []);
+                    if (list.length === 0) {
+                        showToast('ไม่พบข้อมูลเคสในไฟล์สำรองนี้ครับ');
+                        return;
+                    }
+                    let added = 0;
+                    const existingMap = new Map(cases.filter(c => !c._isPlaceholder).map(c => [c.id, c]));
+                    for (const rawItem of list) {
+                        const norm = normalizeCase(rawItem);
+                        norm._isPlaceholder = false;
+                        const prev = existingMap.get(norm.id);
+                        if (!prev || toMillis(norm.updatedAt) > toMillis(prev.updatedAt)) {
+                            existingMap.set(norm.id, norm);
+                            added++;
+                        }
+                    }
+                    cases = Array.from(existingMap.values()).sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt));
+                    currentCaseId = cases[0].id;
+                    saveCasesToLocalBackup();
+                    renderCaseList();
+                    loadCaseIntoUI(getCurrentCase());
+                    if (authUser && !isOfflineMode) forcePushAllToCloud();
+                    showToast(`นำเข้าข้อมูลสำเร็จ (เพิ่ม/อัปเดต ${added} เคส)`);
+                } catch (e) {
+                    showToast('ไฟล์สำรองไม่ถูกต้อง กรุณาเลือกไฟล์ .json ที่ดาวน์โหลดจากระบบนี้ครับ');
+                }
+            };
+            reader.readAsText(file);
+            if (event.target) event.target.value = '';
+        }
+
+        // ==================== CLOUD SYNC HELPERS ====================
         async function flushPendingCloudSave() {
             clearTimeout(cloudSaveTimer);
             if (!authUser || isOfflineMode || pendingCaseIds.size === 0) return;
             const ids = Array.from(pendingCaseIds);
             pendingCaseIds.clear();
             for (const id of ids) {
-                const target = cases.find(x => x.id === id);
-                if (target) await saveCaseToCloud(target);
+                const c = cases.find(x => x.id === id);
+                if (c && !c._isPlaceholder) {
+                    await saveCaseToCloud(c);
+                }
             }
         }
 
         async function saveCaseToCloud(c) {
             if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT || !c) return false;
-            const savingUpdatedAt = Number(c.updatedAt || Date.now());
+            const savingUpdatedAt = toMillis(c.updatedAt) || Date.now();
             try {
                 const { db, doc, setDoc } = window.FirebaseRT;
                 const cleanObj = { ...c };
@@ -1497,25 +1616,26 @@
                     salt: enc.salt,
                     encrypted: true,
                     updatedAt: savingUpdatedAt,
-                    v: 1
+                    v: 2
                 });
-                if (Number(c.updatedAt || 0) <= savingUpdatedAt) {
+                if (toMillis(c.updatedAt) <= savingUpdatedAt) {
                     c._cloudSynced = true;
                     updateCaseSyncBadge(c);
                 }
                 const nowStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                lastSyncStats.lastAt = nowStr;
                 setSyncBadge(`Real-time ✓ (${nowStr})`, 'emerald');
                 return true;
             } catch (e) {
                 c._cloudSynced = false;
                 updateCaseSyncBadge(c);
-                setSyncBadge(`ซิงก์พลาด: ${e?.code || 'Error'}`, 'rose');
+                setSyncBadge(`ซิงก์ไม่สำเร็จ: ${e?.code || 'Error'}`, 'rose');
                 return false;
             }
         }
 
         async function deleteCaseFromCloud(caseId) {
-            if (!authUser || isOfflineMode || !window.FirebaseRT) return;
+            if (!authUser || isOfflineMode || !window.FirebaseRT || !caseId) return;
             try {
                 const { db, doc, deleteDoc } = window.FirebaseRT;
                 await deleteDoc(doc(db, 'users', authUser.uid, FIRESTORE_SUBCOLLECTION, caseId));
@@ -1537,86 +1657,60 @@
                 }
                 try {
                     const decrypted = await decryptPayload(data);
-                    decrypted.id = docSnap.id;
-                    decrypted.updatedAt = toMillis(data.updatedAt) || toMillis(decrypted.updatedAt);
-                    decrypted._isPlaceholder = false;
-                    decrypted._cloudSynced = true;
-                    remoteCases.push(normalizeCase(decrypted));
+                    const norm = normalizeCase(decrypted);
+                    norm.id = docSnap.id;
+                    norm.updatedAt = toMillis(data.updatedAt) || toMillis(norm.updatedAt);
+                    norm._isPlaceholder = false;
+                    norm._cloudSynced = true;
+                    remoteCases.push(norm);
                 } catch (e) {
                     failedCount++;
                 }
             }
 
-            const nowStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            lastSyncStats = { raw: rawCount, readable: remoteCases.length, failed: failedCount, skipped: skippedCount, lastAt: nowStr };
+            if (remoteCases.length > 0) {
+                const remoteMap = new Map(remoteCases.map(rc => [rc.id, rc]));
+                const merged = [];
+                let currentWasUpdatedRemotely = false;
 
-            const remoteMap = new Map(remoteCases.map(rc => [rc.id, rc]));
-            const merged = [];
-            let currentWasUpdatedRemotely = false;
-
-            for (const rc of remoteCases) {
-                const local = cases.find(x => x.id === rc.id);
-                if (local && toMillis(local.updatedAt) > toMillis(rc.updatedAt)) {
-                    merged.push(local);
-                } else {
-                    if (rc.id === currentCaseId && (!local || toMillis(rc.updatedAt) > toMillis(local.updatedAt))) {
-                        currentWasUpdatedRemotely = true;
+                for (const rc of remoteCases) {
+                    const local = cases.find(x => x.id === rc.id);
+                    if (local && toMillis(local.updatedAt) > toMillis(rc.updatedAt)) {
+                        merged.push(local);
+                    } else {
+                        if (rc.id === currentCaseId && (!local || toMillis(rc.updatedAt) > toMillis(local.updatedAt))) {
+                            currentWasUpdatedRemotely = true;
+                        }
+                        merged.push(rc);
                     }
-                    merged.push(rc);
                 }
-            }
-
-            for (const lc of cases) {
-                if (!remoteMap.has(lc.id) && !lc._isPlaceholder && lc._cloudSynced === false) {
-                    merged.push(lc);
+                for (const lc of cases) {
+                    if (!remoteMap.has(lc.id) && !lc._isPlaceholder && lc._cloudSynced === false && !deletedCaseIds.has(lc.id)) {
+                        merged.push(lc);
+                    }
                 }
-            }
-
-            if (merged.length > 0) {
                 merged.sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt));
                 const hadOnlyPlaceholder = cases.length === 1 && cases[0]._isPlaceholder;
                 cases = merged;
+                saveCasesToLocalBackup();
 
                 if (hadOnlyPlaceholder || !cases.some(x => x.id === currentCaseId)) {
                     currentCaseId = cases[0].id;
                     currentWasUpdatedRemotely = true;
                 }
-
                 renderCaseList();
                 const activeEl = document.activeElement;
                 const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
                 if (hadOnlyPlaceholder || (currentWasUpdatedRemotely && !isTyping)) {
                     loadCaseIntoUI(getCurrentCase());
                 }
-            } else if (cases.length === 0) {
-                const placeholder = makeEmptyCase();
-                placeholder._isPlaceholder = true;
-                cases = [placeholder];
-                currentCaseId = placeholder.id;
-                renderCaseList();
-                loadCaseIntoUI(placeholder);
             }
 
-            if (remoteCases.length === 0 && failedCount > 0) {
-                setSyncBadge(`ถอดรหัสไม่ได้ ${failedCount}/${rawCount}`, 'amber');
-            } else if (skippedCount > 0 || failedCount > 0) {
-                setSyncBadge(`ซิงก์ ${remoteCases.length}/${rawCount} เคส`, 'amber');
-            } else {
-                setSyncBadge(`Real-time: ${remoteCases.length} เคส (${nowStr})`, 'emerald');
-            }
-
-            updateSyncDiagUI();
-
+            const nowStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            lastSyncStats = { raw: rawCount, readable: remoteCases.length, failed: failedCount, skipped: skippedCount, lastAt: nowStr };
+            setSyncBadge(`Real-time: ${remoteCases.length} เคส (${nowStr})`, failedCount > 0 ? 'amber' : 'emerald');
             if (showNotif) {
-                const uidShort = authUser?.uid ? authUser.uid.slice(0, 6) : '-';
-                const msg = [
-                    `UID:${uidShort}`,
-                    `Cloud:${rawCount}`,
-                    `อ่านได้:${remoteCases.length}`,
-                    pushedCount > 0 ? `อัปโหลด:${pushedCount}` : null,
-                    failedCount > 0 ? `ถอดรหัสพลาด:${failedCount}` : null
-                ].filter(Boolean).join(' • ');
-                showToast(msg);
+                showToast(`ซิงก์แล้ว: พบ ${remoteCases.length}/${rawCount} เคส${pushedCount > 0 ? ` (อัปโหลด ${pushedCount})` : ''}`);
             }
         }
 
@@ -1630,23 +1724,18 @@
             const colRef = collection(db, 'users', authUser.uid, FIRESTORE_SUBCOLLECTION);
             unsubscribeSnapshot = onSnapshot(
                 colRef,
-                (snapshot) => {
-                    applyRemoteSnapshot(snapshot.docs, false);
-                },
+                (snapshot) => { applyRemoteSnapshot(snapshot.docs, false); },
                 (err) => {
-                    setSyncBadge(`เชื่อมพลาด: ${err?.code || 'Error'}`, 'rose');
+                    setSyncBadge('เชื่อม Real-time ไม่ได้: ' + (err?.code || 'Error'), 'rose');
                     showToast('ไม่สามารถเชื่อมต่อ Firestore: ' + (err?.message || 'Permission denied'));
                 }
             );
         }
 
         async function manualCloudSync() {
-            if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT) {
-                showToast('กรุณาเข้าสู่ระบบก่อนใช้งานซิงก์ Cloud ครับ');
-                return;
-            }
+            if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT) return;
             try {
-                setSyncBadge('กำลังซิงก์...', 'amber');
+                setSyncBadge('กำลังซิงก์ Cloud...', 'amber');
                 await flushPendingCloudSave();
                 const unsynced = cases.filter(c => !c._isPlaceholder && !c._cloudSynced);
                 let pushedCount = 0;
@@ -1658,52 +1747,45 @@
                 const snap = await getDocs(collection(db, 'users', authUser.uid, FIRESTORE_SUBCOLLECTION));
                 await applyRemoteSnapshot(snap.docs, true, pushedCount);
                 if (!unsubscribeSnapshot) startRealtimeCloudSync();
+                renderSyncDiagBox();
             } catch (err) {
-                setSyncBadge(`ซิงก์พลาด: ${err?.code || 'Error'}`, 'rose');
-                showToast('ซิงก์ไม่สำเร็จ: ' + (err?.message || 'Permission denied'));
+                setSyncBadge('ซิงก์ไม่สำเร็จ: ' + (err?.code || 'Error'), 'rose');
+                showToast('ซิงก์ข้อมูลไม่สำเร็จ: ' + (err?.message || 'Error'));
             }
         }
 
         async function forcePushAllToCloud() {
-            if (!authUser || isOfflineMode) {
-                showToast('กรุณาเข้าสู่ระบบก่อนครับ');
-                return;
-            }
-            const realCases = cases.filter(c => !c._isPlaceholder);
-            if (realCases.length === 0) {
-                showToast('ยังไม่มีเคสที่กรอกข้อมูลให้ดันขึ้น Cloud ครับ');
+            if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT) return;
+            const targets = cases.filter(c => !c._isPlaceholder);
+            if (targets.length === 0) {
+                showToast('ยังไม่มีเคสที่กรอกข้อมูลให้ดันขึ้น Cloud');
                 return;
             }
             let okCount = 0;
-            for (const c of realCases) {
-                c.updatedAt = Date.now();
-                const ok = await saveCaseToCloud(c);
-                if (ok) okCount++;
+            for (const c of targets) {
+                if (await saveCaseToCloud(c)) okCount++;
             }
-            showToast(`ดันเคสขึ้น Cloud สำเร็จ ${okCount}/${realCases.length} เคส`);
-            updateSyncDiagUI();
+            renderSyncDiagBox();
+            showToast(`ดันเคสขึ้น Cloud สำเร็จ ${okCount}/${targets.length} เคส`);
         }
 
-        function updateSyncDiagUI() {
+        function renderSyncDiagBox() {
             const box = document.getElementById('sync-diag-box');
             if (!box) return;
-            const localReal = cases.filter(c => !c._isPlaceholder).length;
-            const unsynced = cases.filter(c => !c._isPlaceholder && !c._cloudSynced).length;
-            box.innerHTML = [
-                `<div><b>เวอร์ชัน:</b> ${escapeHtml(APP_VERSION)}</div>`,
-                `<div><b>ห้องข้อมูล:</b> users/&lt;uid&gt;/${escapeHtml(FIRESTORE_SUBCOLLECTION)}</div>`,
-                `<div><b>บัญชี:</b> ${escapeHtml(authUser ? formatDisplayUsername(authUser.email) : 'โหมดออฟไลน์')}</div>`,
-                `<div><b>UID:</b> ${escapeHtml(authUser?.uid || '-')}</div>`,
-                `<div><b>ในเครื่องนี้:</b> ${localReal} เคส (รอซิงก์ ${unsynced})</div>`,
-                `<div><b>บน Cloud:</b> ${lastSyncStats.raw} เคส (อ่านได้ ${lastSyncStats.readable}, พลาด ${lastSyncStats.failed}, ข้าม ${lastSyncStats.skipped})</div>`,
-                `<div><b>ซิงก์ล่าสุด:</b> ${escapeHtml(lastSyncStats.lastAt)}</div>`
-            ].join('');
+            const realCount = cases.filter(c => !c._isPlaceholder).length;
+            box.innerHTML = `
+                <div><b>Version:</b> ${APP_VERSION}</div>
+                <div><b>UID:</b> ${authUser?.uid || '-'}</div>
+                <div><b>User:</b> ${escapeHtml(formatDisplayUsername(authUser?.email || '-'))}</div>
+                <div><b>Collection:</b> users/${escapeHtml(authUser?.uid || '-')}/${FIRESTORE_SUBCOLLECTION}</div>
+                <div><b>Local Cases:</b> ${realCount} | <b>Cloud Raw:</b> ${lastSyncStats.raw} | <b>อ่านได้:</b> ${lastSyncStats.readable}</div>
+                <div><b>ถอดรหัสไม่ได้:</b> ${lastSyncStats.failed} | <b>ข้าม:</b> ${lastSyncStats.skipped} | <b>ล่าสุด:</b> ${lastSyncStats.lastAt}</div>
+            `;
         }
 
         function openSyncModal() {
-            updateSyncDiagUI();
+            renderSyncDiagBox();
             document.getElementById('sync-modal')?.classList.remove('hidden');
-            if (window.lucide) lucide.createIcons();
         }
 
         function closeSyncModal() {
@@ -1712,25 +1794,10 @@
 
         function copyCurrentAppUrl() {
             copyTextRaw(window.location.href);
-            showToast('คัดลอกลิงก์หน้านี้แล้ว ส่งเข้าแชทมือถือเปิดได้เลยครับ');
+            showToast('คัดลอกลิงก์หน้านี้แล้ว นำไปเปิดในมือถือได้เลย');
         }
 
-        document.addEventListener('visibilitychange', () => {
-            if (!authUser || isOfflineMode) return;
-            if (document.visibilityState === 'hidden') {
-                flushPendingCloudSave();
-            } else if (document.visibilityState === 'visible') {
-                manualCloudSync();
-            }
-        });
-        window.addEventListener('pagehide', () => {
-            if (authUser && !isOfflineMode) flushPendingCloudSave();
-        });
-        window.addEventListener('online', () => {
-            if (authUser && !isOfflineMode) manualCloudSync();
-        });
-
-        // ==================== CASE CRUD & NORMALIZATION ====================
+        // ==================== CASE MODEL & CRUD ====================
         function makeEmptyCase() {
             return {
                 id: 'sum_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
@@ -1751,13 +1818,12 @@
                 ncbCode: '',
                 ncbLevel: '',
                 company: '',
+                borrowerTab: 'payslip',
                 docsChecked: {},
                 remarks: [''],
-                manualSummary: false,
-                summaryText: '',
+                manualSummary: null,
                 updatedAt: Date.now(),
                 income: {
-                    method: 'payslip',
                     psTotal: 0,
                     psBase: 0,
                     psBonus: 0,
@@ -1770,8 +1836,6 @@
                     stOther50: 0,
                     stOther100: 0,
                     estMain: 0,
-                    estOther50: 0,
-                    estOther100: 0,
                     gEnable: false,
                     gPct: 0.5,
                     gMain: 0,
@@ -1786,10 +1850,11 @@
 
         function normalizeCase(raw) {
             const base = makeEmptyCase();
+            if (!raw || typeof raw !== 'object') return base;
             const merged = { ...base, ...raw };
-            merged.income = { ...base.income, ...(raw?.income || {}) };
+            merged.income = { ...base.income, ...(raw.income || {}) };
             if (!Array.isArray(merged.income.stMonths) || merged.income.stMonths.length !== 6) {
-                merged.income.stMonths = [0, 0, 0, 0, 0, 0].map((_, i) => Number(raw?.income?.stMonths?.[i]) || 0);
+                merged.income.stMonths = [0, 0, 0, 0, 0, 0];
             }
             if (!Array.isArray(merged.remarks) || merged.remarks.length === 0) {
                 merged.remarks = [''];
@@ -1797,12 +1862,16 @@
             if (!merged.docsChecked || typeof merged.docsChecked !== 'object') {
                 merged.docsChecked = {};
             }
-            if (!merged.date) merged.date = todayISO();
             return merged;
         }
 
         function getCurrentCase() {
             return cases.find(c => c.id === currentCaseId) || null;
+        }
+
+        function getDisplayProduct(c) {
+            if (!c) return 'Product 20 (ซื้อขาย)';
+            return c.product === 'อื่นๆ' ? (c.productCustom?.trim() || 'อื่นๆ') : (c.product || 'Product 20 (ซื้อขาย)');
         }
 
         function createNewCase() {
@@ -1812,33 +1881,29 @@
             cases.unshift(nc);
             currentCaseId = nc.id;
             clearLetterAttachments(false);
+            saveCasesToLocalBackup();
             renderCaseList();
             loadCaseIntoUI(nc);
             switchMobileTab('form');
-            scheduleCloudSave(nc);
-            showToast('สร้างเคสใหม่แล้ว');
+            showToast('สร้างเคสใหม่เรียบร้อยแล้ว');
         }
 
         function selectCase(id) {
             const target = cases.find(c => c.id === id);
             if (!target) return;
             currentCaseId = id;
-            clearLetterAttachments(false);
             renderCaseList();
             loadCaseIntoUI(target);
             switchMobileTab('form');
         }
 
         function openDeleteModal() {
-            const c = getCurrentCase();
-            if (!c) return;
-            const fullName = getDisplayFullName(c);
+            const cur = getCurrentCase();
+            if (!cur) return;
+            const fullName = `${cur.firstName || ''} ${cur.lastName || ''}`.trim() || 'เคสนี้';
             const desc = document.getElementById('delete-modal-desc');
-            if (desc) {
-                desc.textContent = `ต้องการลบเคส "${fullName || 'ยังไม่ระบุชื่อ'}" หรือไม่? ${authUser && !isOfflineMode ? 'หากซิงก์ Cloud อยู่ เคสนี้จะถูกลบทั้งในคอมและมือถือ' : 'ข้อมูลจะถูกลบออกจาก RAM'}`;
-            }
+            if (desc) desc.textContent = `ต้องการลบ "${fullName}" ใช่หรือไม่?`;
             document.getElementById('delete-modal')?.classList.remove('hidden');
-            if (window.lucide) lucide.createIcons();
         }
 
         function closeDeleteModal() {
@@ -1846,128 +1911,98 @@
         }
 
         function confirmDeleteCurrentCase() {
-            const c = getCurrentCase();
+            const cur = getCurrentCase();
             closeDeleteModal();
-            if (!c) return;
-            const delId = c.id;
-            const wasPlaceholder = !!c._isPlaceholder;
-            deletedCaseIds.add(delId);
-            pendingCaseIds.delete(delId);
-            cases = cases.filter(x => x.id !== delId);
+            if (!cur) return;
+            const deletedId = cur.id;
+            const wasPlaceholder = !!cur._isPlaceholder;
+            cases = cases.filter(c => c.id !== deletedId);
+            deletedCaseIds.add(deletedId);
+            pendingCaseIds.delete(deletedId);
             if (!wasPlaceholder && authUser && !isOfflineMode) {
-                deleteCaseFromCloud(delId);
+                deleteCaseFromCloud(deletedId);
             }
             if (cases.length === 0) {
                 const fresh = makeEmptyCase();
                 fresh._isPlaceholder = true;
-                fresh._cloudSynced = false;
                 cases.push(fresh);
                 currentCaseId = fresh.id;
             } else {
                 currentCaseId = cases[0].id;
             }
-            clearLetterAttachments(false);
+            saveCasesToLocalBackup();
             renderCaseList();
             loadCaseIntoUI(getCurrentCase());
             showToast('ลบเคสเรียบร้อยแล้ว');
         }
 
-        function getDisplayFullName(c) {
-            return [c?.firstName || '', c?.lastName || ''].map(s => s.trim()).filter(Boolean).join(' ');
-        }
-
-        function getDisplayProduct(c) {
-            if (!c) return '';
-            if (c.product === 'อื่นๆ') return (c.productCustom || '').trim() || 'อื่นๆ';
-            return c.product || '';
-        }
-
-        function getDisplayEmpStatus(c) {
-            if (!c) return '';
-            if (c.empStatus === 'อาชีพ อื่นๆ (ระบุ)') return (c.empStatusCustom || '').trim() || 'อื่นๆ';
-            return c.empStatus || '';
-        }
-
         function renderCaseList() {
             const container = document.getElementById('case-list-container');
-            const countLabel = document.getElementById('case-count-label');
-            const mtabCount = document.getElementById('mtab-count');
-            const realCount = cases.filter(c => !c._isPlaceholder).length;
-            if (mtabCount) mtabCount.textContent = String(realCount || cases.length);
+            const mCount = document.getElementById('mtab-count');
+            if (mCount) mCount.textContent = String(cases.length);
             if (!container) return;
 
             const dateFilter = getVal('filter-date') || 'all';
-            const search = getVal('filter-search').trim().toLowerCase();
+            const search = (getVal('filter-search') || '').trim().toLowerCase();
             const today = todayISO();
 
             const filtered = cases.filter(c => {
                 if (dateFilter === 'today' && c.date !== today) return false;
                 if (search) {
-                    const hay = `${getDisplayFullName(c)} ${getDisplayProduct(c)} ${c.contractNo || ''} ${c.position || ''}`.toLowerCase();
+                    const hay = `${c.firstName || ''} ${c.lastName || ''} ${c.contractNo || ''} ${c.product || ''}`.toLowerCase();
                     if (!hay.includes(search)) return false;
                 }
                 return true;
             });
 
+            const countLabel = document.getElementById('case-count-label');
             if (countLabel) countLabel.textContent = `แสดง ${filtered.length} จาก ${cases.length} เคส`;
-
-            if (filtered.length === 0) {
-                container.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">ไม่พบเคสที่ค้นหา</p>';
-                return;
-            }
 
             container.innerHTML = filtered.map(c => {
                 const active = c.id === currentCaseId;
+                const fullName = `${c.firstName || ''} ${c.lastName || ''}`.trim() || 'เคสใหม่ (ยังไม่ระบุชื่อ)';
                 const syncMeta = getCaseSyncBadgeMeta(c);
-                const name = getDisplayFullName(c) || 'ยังไม่ระบุชื่อลูกค้า';
-                const prod = getDisplayProduct(c) || '-';
-                const t = calculateCaseTotals(c);
-                const m = getIncomeMatchMeta(c, t);
+                const totals = calculateCaseTotals(c);
+                const match = getIncomeMatchMeta(c, totals);
                 return `<button type="button" onclick="selectCase('${escapeHtml(c.id)}')" class="w-full text-left p-3 rounded-2xl border transition ${active ? 'bg-blue-50 border-ntl-blue shadow-sm' : 'bg-white border-slate-200 hover:bg-slate-50'}">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(name)}</span>
+                        <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(fullName)}</span>
                         <span data-case-sync="${escapeHtml(c.id)}" class="${syncMeta.cls}">${syncMeta.text}</span>
                     </div>
-                    <p class="text-[11px] text-slate-500 mt-0.5 truncate">${escapeHtml(c.customerType)} • ${escapeHtml(prod)}</p>
-                    <div class="flex items-center justify-between gap-2 mt-1.5 text-[10px]">
-                        <span class="font-semibold ${m.textCls} truncate">${escapeHtml(m.shortLabel)}</span>
-                        <span class="text-slate-400 shrink-0">${escapeHtml(c.date)}</span>
-                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5 truncate">${escapeHtml(getDisplayProduct(c))} • ${escapeHtml(c.customerType || 'ลูกค้าใหม่')}</p>
+                    <p class="text-[10px] font-semibold mt-0.5 truncate ${match.tone === 'emerald' ? 'text-emerald-700' : match.tone === 'rose' ? 'text-rose-600' : 'text-slate-500'}">${escapeHtml(match.shortLabel)}</p>
                 </button>`;
-            }).join('');
+            }).join('') || '<p class="text-xs text-slate-400 text-center py-4">ไม่พบเคส</p>';
         }
 
-        // ==================== UI BINDING & FORM HANDLERS ====================
+        // ==================== UI BINDING ====================
         function loadCaseIntoUI(c) {
             if (!c) return;
             setVal('case-date', c.date || todayISO());
-            setVal('case-firstName', c.firstName);
-            setVal('case-lastName', c.lastName);
-            updateCustomerTypeButtons(c.customerType || 'ลูกค้าใหม่');
+            setVal('case-firstName', c.firstName || '');
+            setVal('case-lastName', c.lastName || '');
+            setCustomerTypeUI(c.customerType || 'ลูกค้าใหม่');
 
             setVal('case-product', c.product || 'Product 20 (ซื้อขาย)');
-            setVal('case-product-custom', c.productCustom);
+            setVal('case-product-custom', c.productCustom || '');
             document.getElementById('case-product-custom')?.classList.toggle('hidden', c.product !== 'อื่นๆ');
 
-            setVal('case-empStatus', c.empStatus);
-            setVal('case-empStatus-custom', c.empStatusCustom);
+            setVal('case-empStatus', c.empStatus || '');
+            setVal('case-empStatus-custom', c.empStatusCustom || '');
             document.getElementById('case-empStatus-custom')?.classList.toggle('hidden', c.empStatus !== 'อาชีพ อื่นๆ (ระบุ)');
+            setVal('case-position', c.position || '');
 
-            setVal('case-position', c.position);
             setVal('case-appIncome', c.appIncome || '');
             setVal('case-matchOverride', c.matchOverride || 'auto');
-            setVal('case-tolerance', String(c.tolerance || 1));
+            setVal('case-tolerance', String(c.tolerance ?? 1));
 
-            setVal('case-contractNo', c.contractNo);
+            setVal('case-contractNo', c.contractNo || '');
             setVal('case-grade', c.grade || 'B00');
-            setVal('case-ncbCode', c.ncbCode);
-            setVal('case-ncbLevel', c.ncbLevel);
-            setVal('case-company', c.company);
+            setVal('case-ncbCode', c.ncbCode || '');
+            setVal('case-ncbLevel', c.ncbLevel || '');
+            setVal('case-company', c.company || '');
 
             const inc = c.income;
-            borrowerTab = (inc.method === 'stmt' || inc.method === 'est') ? inc.method : 'payslip';
-            updateBorrowerTabUI(borrowerTab);
-
             setVal('b-ps-total', inc.psTotal || '');
             setVal('b-ps-base', inc.psBase || '');
             setVal('b-ps-bonus', inc.psBonus || '');
@@ -1975,7 +2010,8 @@
             setVal('b-ps-other50', inc.psOther50 || '');
             setVal('b-ps-other100', inc.psOther100 || '');
 
-            for (let i = 0; i < 6; i++) setVal(`b-st-m${i + 1}`, inc.stMonths[i] || '');
+            const stM = Array.isArray(inc.stMonths) ? inc.stMonths : [0, 0, 0, 0, 0, 0];
+            for (let i = 0; i < 6; i++) setVal(`b-st-m${i + 1}`, stM[i] || '');
             const hasSpikeEl = document.getElementById('b-st-hasSpike');
             if (hasSpikeEl) hasSpikeEl.checked = !!inc.stHasSpike;
             setVal('b-st-pct', inc.stPct ?? 100);
@@ -1984,25 +2020,28 @@
 
             setVal('b-est-main', inc.estMain || '');
 
-            const gEnableEl = document.getElementById('g-enable');
-            if (gEnableEl) gEnableEl.checked = !!inc.gEnable;
-            setVal('g-pct', String(inc.gPct || 0.5));
+            const gEn = document.getElementById('g-enable');
+            if (gEn) gEn.checked = !!inc.gEnable;
+            setVal('g-pct', inc.gPct || 0.5);
             setVal('g-inc-main', inc.gMain || '');
             setVal('g-inc-other50', inc.gOther50 || '');
             setVal('g-inc-other100', inc.gOther100 || '');
 
-            const riEnableEl = document.getElementById('ri-enable');
-            if (riEnableEl) riEnableEl.checked = !!inc.riEnable;
+            const riEn = document.getElementById('ri-enable');
+            if (riEn) riEn.checked = !!inc.riEnable;
             setVal('ri-expense', inc.riExpense || '');
             setVal('ri-debt', inc.riDebt || '');
 
-            renderRemarkPresets(c.product);
+            borrowerTab = c.borrowerTab || 'payslip';
+            updateBorrowerTabUI();
             renderDocChecklist(c);
+            renderRemarkPresets(c.product || 'Product 20 (ซื้อขาย)');
             renderRemarksList(c);
+            updateSummaryOptButtons();
             recalculateAll();
         }
 
-        function updateCustomerTypeButtons(type) {
+        function setCustomerTypeUI(type) {
             const btnNew = document.getElementById('btn-cust-new');
             const btnOld = document.getElementById('btn-cust-old');
             const activeCls = 'py-1.5 rounded-lg text-xs font-semibold bg-ntl-blue text-white shadow-sm transition';
@@ -2014,9 +2053,9 @@
         function setCustomerType(type) {
             const c = getCurrentCase();
             if (!c) return;
-            c.customerType = type === 'ลูกค้าเก่า' ? 'ลูกค้าเก่า' : 'ลูกค้าใหม่';
-            updateCustomerTypeButtons(c.customerType);
-            if (c.customerType === 'ลูกค้าใหม่') {
+            c.customerType = type;
+            setCustomerTypeUI(type);
+            if (type === 'ลูกค้าใหม่') {
                 c.grade = 'B00';
                 setVal('case-grade', 'B00');
             } else if (c.grade === 'B00') {
@@ -2024,26 +2063,29 @@
                 setVal('case-grade', 'B01');
             }
             c.updatedAt = Date.now();
-            recalculateAll();
             renderCaseList();
+            updateSummaryUI(c);
             scheduleCloudSave(c);
         }
 
         function handleProductChange() {
-            const val = getVal('case-product');
-            document.getElementById('case-product-custom')?.classList.toggle('hidden', val !== 'อื่นๆ');
-            renderRemarkPresets(val);
             const c = getCurrentCase();
-            if (c) {
-                c.product = val || 'Product 20 (ซื้อขาย)';
-                renderDocChecklist(c);
-            }
-            handleCoreChange();
+            if (!c) return;
+            c.product = getVal('case-product');
+            document.getElementById('case-product-custom')?.classList.toggle('hidden', c.product !== 'อื่นๆ');
+            c.updatedAt = Date.now();
+            renderDocChecklist(c);
+            renderRemarkPresets(c.product);
+            renderCaseList();
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
         }
 
         function handleEmpStatusChange() {
-            const val = getVal('case-empStatus');
-            document.getElementById('case-empStatus-custom')?.classList.toggle('hidden', val !== 'อาชีพ อื่นๆ (ระบุ)');
+            const c = getCurrentCase();
+            if (!c) return;
+            c.empStatus = getVal('case-empStatus');
+            document.getElementById('case-empStatus-custom')?.classList.toggle('hidden', c.empStatus !== 'อาชีพ อื่นๆ (ระบุ)');
             handleCoreChange();
         }
 
@@ -2053,7 +2095,7 @@
             c.date = getVal('case-date') || todayISO();
             c.firstName = getVal('case-firstName');
             c.lastName = getVal('case-lastName');
-            c.product = getVal('case-product') || 'Product 20 (ซื้อขาย)';
+            c.product = getVal('case-product');
             c.productCustom = getVal('case-product-custom');
             c.empStatus = getVal('case-empStatus');
             c.empStatusCustom = getVal('case-empStatus-custom');
@@ -2067,55 +2109,17 @@
             c.ncbLevel = getVal('case-ncbLevel');
             c.company = getVal('case-company');
             c.updatedAt = Date.now();
-
-            recalculateAll();
             renderCaseList();
+            recalculateAll();
             scheduleCloudSave(c);
         }
 
-        function useCalculatedIncome() {
-            const c = getCurrentCase();
-            if (!c) return;
-            const t = calculateCaseTotals(c);
-            if (t.borrowerIncome <= 0) {
-                showToast('กรุณากรอกตัวเลขในส่วนคำนวณรายได้ (สูตร Excel) ก่อนครับ');
-                return;
-            }
-            const rounded = Math.round(t.borrowerIncome);
-            c.appIncome = rounded;
-            setVal('case-appIncome', rounded);
-            c.updatedAt = Date.now();
-            recalculateAll();
-            renderCaseList();
-            scheduleCloudSave(c);
-            showToast(`ดึงยอด Excel ${fmtNum(rounded)} บาท แล้ว`);
-        }
-
-        function checkCompanyExternal(type) {
-            const name = getVal('case-company').trim();
-            if (!name) {
-                showToast('กรุณากรอกชื่อบริษัทก่อนกดเช็กครับ');
-                return;
-            }
-            copyTextWithAutoClear(name, 'คัดลอกชื่อบริษัทแล้ว');
-            if (type === 'dbd') {
-                window.open('https://datawarehouse.dbd.go.th/', '_blank');
-                showToast('คัดลอกชื่อบริษัทแล้ว กด Ctrl+V วางใน DBD ได้เลย');
-            } else if (type === 'dataforthai') {
-                const cleaned = name.replace(/บริษัท|ห้างหุ้นส่วนจำกัด|หจก\.?|จำกัด|\(มหาชน\)/g, '').trim();
-                window.open(`https://www.dataforthai.com/search?q=${encodeURIComponent(cleaned)}`, '_blank');
-            } else {
-                window.open(`https://www.google.com/search?q=${encodeURIComponent(name)}`, '_blank');
-            }
-        }
-
-        // ==================== EXCEL INCOME CALCULATIONS ====================
-        function updateBorrowerTabUI(tab) {
+        function updateBorrowerTabUI() {
             ['payslip', 'stmt', 'est'].forEach(t => {
-                document.getElementById(`bpanel-${t}`)?.classList.toggle('hidden', t !== tab);
+                document.getElementById(`bpanel-${t}`)?.classList.toggle('hidden', t !== borrowerTab);
                 const btn = document.getElementById(`btab-${t}`);
                 if (btn) {
-                    btn.className = t === tab
+                    btn.className = t === borrowerTab
                         ? 'py-2 px-1.5 rounded-xl bg-white text-ntl-blue shadow-sm transition'
                         : 'py-2 px-1.5 rounded-xl text-slate-500 transition';
                 }
@@ -2123,14 +2127,10 @@
         }
 
         function switchBorrowerTab(tab) {
-            borrowerTab = (tab === 'stmt' || tab === 'est') ? tab : 'payslip';
+            borrowerTab = tab;
             const c = getCurrentCase();
-            if (c) {
-                c.income.method = borrowerTab;
-                c.updatedAt = Date.now();
-                scheduleCloudSave(c);
-            }
-            updateBorrowerTabUI(borrowerTab);
+            if (c) c.borrowerTab = tab;
+            updateBorrowerTabUI();
             recalculateAll();
         }
 
@@ -2138,7 +2138,6 @@
             const c = getCurrentCase();
             if (!c) return;
             const inc = c.income;
-            inc.method = borrowerTab;
             inc.psTotal = numVal('b-ps-total');
             inc.psBase = numVal('b-ps-base');
             inc.psBonus = numVal('b-ps-bonus');
@@ -2148,14 +2147,11 @@
 
             inc.stMonths = [1, 2, 3, 4, 5, 6].map(i => numVal(`b-st-m${i}`));
             inc.stHasSpike = !!document.getElementById('b-st-hasSpike')?.checked;
-            const pctVal = numVal('b-st-pct');
-            inc.stPct = pctVal > 0 ? pctVal : 100;
+            inc.stPct = numVal('b-st-pct') || 100;
             inc.stOther50 = numVal('b-st-other50');
             inc.stOther100 = numVal('b-st-other100');
 
             inc.estMain = numVal('b-est-main');
-            inc.estOther50 = 0;
-            inc.estOther100 = 0;
 
             inc.gEnable = !!document.getElementById('g-enable')?.checked;
             inc.gPct = parseFloat(getVal('g-pct')) || 0.5;
@@ -2169,13 +2165,42 @@
 
             c.updatedAt = Date.now();
             recalculateAll();
-            renderCaseList();
             scheduleCloudSave(c);
         }
 
+        function useCalculatedIncome() {
+            const c = getCurrentCase();
+            if (!c) return;
+            const t = calculateCaseTotals(c);
+            if (t.borrowerIncome <= 0) {
+                showToast('กรุณากรอกตัวเลขในช่องคำนวณ Excel ด้านล่างก่อนครับ');
+                return;
+            }
+            c.appIncome = Math.round(t.borrowerIncome * 100) / 100;
+            setVal('case-appIncome', c.appIncome);
+            c.updatedAt = Date.now();
+            recalculateAll();
+            scheduleCloudSave(c);
+            showToast(`ดึงยอด Excel (${fmtNum(c.appIncome)} บาท) เรียบร้อยแล้ว`);
+        }
+
+        function checkCompanyExternal(type) {
+            const name = getVal('case-company').trim();
+            if (!name) return showToast('กรุณากรอกชื่อบริษัทก่อนกดเช็กครับ');
+            copyTextWithAutoClear(name, 'คัดลอกชื่อบริษัทแล้ว');
+            if (type === 'dbd') {
+                window.open('https://datawarehouse.dbd.go.th/', '_blank');
+            } else if (type === 'dataforthai') {
+                const cleaned = name.replace(/บริษัท|ห้างหุ้นส่วนจำกัด|หจก\.?|จำกัด|\(มหาชน\)/g, '').trim();
+                window.open(`https://www.dataforthai.com/search?q=${encodeURIComponent(cleaned)}`, '_blank');
+            } else {
+                window.open(`https://www.google.com/search?q=${encodeURIComponent(name)}`, '_blank');
+            }
+        }
+
+        // ==================== EXCEL CALCULATIONS ====================
         function calculateCaseTotals(c) {
             const inc = c.income;
-            // 1. Payslip (6 steps Excel — หัก อื่นๆ 100% ในขั้นที่ 1 เพื่อให้คงไว้ 100% ในเงินได้สุทธิ ไม่ถูกหาร 2 และไม่บวกซ้ำ)
             const ps1 = inc.psTotal - inc.psBase - inc.psBonus - inc.psOther100;
             const ps2 = ps1 / 2;
             const ps3 = inc.psNet - ps2;
@@ -2185,7 +2210,6 @@
             const psHas = inc.psTotal > 0 || inc.psNet > 0 || inc.psBase > 0 || inc.psOther50 > 0 || inc.psOther100 > 0;
             const psFinal = Math.max(0, ps6) + (inc.psOther50 * 0.5);
 
-            // 2. Statement (6 Months + 5 steps Spike Excel)
             const stArr = (Array.isArray(inc.stMonths) ? inc.stMonths : [0, 0, 0, 0, 0, 0]).map(v => parseFloat(v) || 0);
             const stFilled = stArr.filter(v => v > 0);
             const stCount = stFilled.length;
@@ -2199,8 +2223,7 @@
 
             if (inc.stHasSpike && stCount >= 2) {
                 stSpikeVal = Math.max(...stFilled);
-                const normalSum = stSum - stSpikeVal;
-                stNormalAvg = normalSum / (stCount - 1);
+                stNormalAvg = (stSum - stSpikeVal) / (stCount - 1);
                 stDiff = Math.max(0, stSpikeVal - stNormalAvg);
                 stAvg12 = stDiff / 12;
                 stBaseBeforePct = stNormalAvg + stAvg12;
@@ -2208,127 +2231,112 @@
             const stHas = stCount > 0 || inc.stOther50 > 0 || inc.stOther100 > 0;
             const stFinal = (stBaseBeforePct * stPct) + (inc.stOther50 * 0.5) + inc.stOther100;
 
-            // 3. Estimate
             const estHas = inc.estMain > 0;
             const estFinal = inc.estMain;
 
-            // Active income selection
-            const method = (c.id === currentCaseId ? borrowerTab : inc.method) || 'payslip';
             let borrowerIncome = 0;
             let borrowerSource = 'ยังไม่กรอก';
-            let borrowerMethod = '';
-            if (method === 'payslip' && psHas) {
+            let sourceRefText = '';
+
+            if (borrowerTab === 'payslip' && psHas) {
                 borrowerIncome = psFinal;
-                borrowerSource = '1. สลิปเงินเดือน';
-                borrowerMethod = 'payslip';
-            } else if (method === 'stmt' && stHas) {
+                borrowerSource = 'สลิปเงินเดือน';
+                sourceRefText = 'อ้างอิงจากสลิปเงินเดือน';
+            } else if (borrowerTab === 'stmt' && stHas) {
                 borrowerIncome = stFinal;
-                borrowerSource = '2. Statement';
-                borrowerMethod = 'stmt';
-            } else if (method === 'est' && estHas) {
+                borrowerSource = 'Statement';
+                sourceRefText = inc.stHasSpike ? 'อ้างอิงจาก STM สูตรยอดโดด' : 'อ้างอิงจาก STM';
+            } else if (borrowerTab === 'est' && estHas) {
                 borrowerIncome = estFinal;
-                borrowerSource = '3. ประเมินรายได้';
-                borrowerMethod = 'est';
+                borrowerSource = 'ประเมินรายได้';
+                sourceRefText = 'อ้างอิงจากประเมินรายได้';
             } else if (psHas) {
                 borrowerIncome = psFinal;
-                borrowerSource = '1. สลิปเงินเดือน';
-                borrowerMethod = 'payslip';
+                borrowerSource = 'สลิปเงินเดือน';
+                sourceRefText = 'อ้างอิงจากสลิปเงินเดือน';
             } else if (stHas) {
                 borrowerIncome = stFinal;
-                borrowerSource = '2. Statement';
-                borrowerMethod = 'stmt';
+                borrowerSource = 'Statement';
+                sourceRefText = inc.stHasSpike ? 'อ้างอิงจาก STM สูตรยอดโดด' : 'อ้างอิงจาก STM';
             } else if (estHas) {
                 borrowerIncome = estFinal;
-                borrowerSource = '3. ประเมินรายได้';
-                borrowerMethod = 'est';
+                borrowerSource = 'ประเมินรายได้';
+                sourceRefText = 'อ้างอิงจากประเมินรายได้';
             }
 
-            // Guarantor
             const gRaw = inc.gMain + (inc.gOther50 * 0.5) + inc.gOther100;
             const gFinal = inc.gEnable ? gRaw * (inc.gPct || 0.5) : 0;
-
             const totalIncome = borrowerIncome + gFinal;
             const ri = inc.riEnable ? (totalIncome - inc.riExpense - inc.riDebt) : 0;
 
             return {
                 ps1, ps2, ps3, ps4, ps5, ps6, psFinal,
                 stCount, stSum, stSpikeVal, stNormalAvg, stDiff, stAvg12, stFinal,
-                estFinal,
-                borrowerIncome, borrowerSource, borrowerMethod,
-                gRaw, gFinal,
-                totalIncome, ri
+                estFinal, borrowerIncome, borrowerSource, sourceRefText,
+                gRaw, gFinal, totalIncome, ri
             };
-        }
-
-        // สร้างข้อความระบุแหล่งอ้างอิงการคำนวณรายได้ (สลิปเงินเดือน / STM / ประเมินรายได้)
-        function getIncomeRefText(c, totals) {
-            const refMap = {
-                payslip: 'อ้างอิงจากสลิปเงินเดือน',
-                stmt: 'อ้างอิงจาก STM',
-                est: 'อ้างอิงจากประเมินรายได้'
-            };
-            if (totals?.borrowerMethod && refMap[totals.borrowerMethod]) {
-                if (totals.borrowerMethod === 'stmt' && c?.income?.stHasSpike && totals.stCount >= 2) {
-                    return 'อ้างอิงจาก STM สูตรยอดโดด';
-                }
-                return refMap[totals.borrowerMethod];
-            }
-            // กรณีผู้ใช้บังคับเลือกสถานะตรง/ไม่ตรงเองโดยยังไม่ได้กรอกตัวเลขฝั่ง Excel ให้อ้างอิงจากแท็บที่เลือกอยู่
-            if (c?.matchOverride === 'match' || c?.matchOverride === 'mismatch') {
-                const activeTab = (c?.id === currentCaseId ? borrowerTab : c?.income?.method) || '';
-                return refMap[activeTab] || '';
-            }
-            return '';
         }
 
         function getIncomeMatchMeta(c, totals) {
-            const override = c.matchOverride || 'auto';
-            const tol = Number(c.tolerance) || 1;
-            const shortMap = { payslip: ' (สลิป)', stmt: ' (STM)', est: ' (ประเมิน)' };
-            const shortTag = totals?.borrowerMethod ? (shortMap[totals.borrowerMethod] || '') : '';
-            if (override === 'match') {
+            const appInc = Number(c.appIncome || 0);
+            const calcInc = Number(totals.borrowerIncome || 0);
+            const tol = Number(c.tolerance || 1);
+            const ref = totals.sourceRefText || '';
+
+            if (c.matchOverride === 'match') {
                 return {
-                    status: 'match',
-                    label: 'ตรงกับที่คำนวณ',
-                    shortLabel: `ตรงกับที่คำนวณ${shortTag}`,
-                    bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-emerald-100 text-emerald-800',
-                    textCls: 'text-emerald-700'
+                    tone: 'emerald',
+                    bannerText: `บังคับ: ตรงกับที่คำนวณ${ref ? ' ' + ref : ''}`,
+                    shortLabel: `ตรงกับที่คำนวณ`,
+                    summaryParen: ref ? `ตรงกับที่คำนวณ ${ref}` : 'ตรงกับที่คำนวณ'
                 };
             }
-            if (override === 'mismatch') {
+            if (c.matchOverride === 'mismatch') {
                 return {
-                    status: 'mismatch',
-                    label: 'ไม่ตรงกับที่คำนวณ',
-                    shortLabel: `ไม่ตรงกับที่คำนวณ${shortTag}`,
-                    bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-rose-100 text-rose-800',
-                    textCls: 'text-rose-600'
+                    tone: 'rose',
+                    bannerText: `บังคับ: ไม่ตรงกับที่คำนวณ${calcInc > 0 ? ' คำนวณได้ ' + fmtNum(calcInc) + ' บาท' : ''}${ref ? ' ' + ref : ''}`,
+                    shortLabel: `ไม่ตรงกับที่คำนวณ`,
+                    summaryParen: `ไม่ตรงกับที่คำนวณ${calcInc > 0 ? ' คำนวณได้ ' + fmtNum(calcInc) + ' บาท' : ''}${ref ? ' ' + ref : ''}`
                 };
             }
-            if (c.appIncome > 0 && totals.borrowerIncome > 0) {
-                const diff = Math.abs(c.appIncome - totals.borrowerIncome);
-                if (diff <= tol) {
-                    return {
-                        status: 'match',
-                        label: 'ตรงกับที่คำนวณ',
-                        shortLabel: `✓ ตรง Excel${shortTag}`,
-                        bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-emerald-100 text-emerald-800',
-                        textCls: 'text-emerald-700'
-                    };
-                }
+            if (appInc > 0 && calcInc <= 0) {
                 return {
-                    status: 'mismatch',
-                    label: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(totals.borrowerIncome)} บาท`,
-                    shortLabel: `✕ ไม่ตรง คำนวณได้ ${fmtNum(totals.borrowerIncome)} บ.${shortTag}`,
-                    bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-rose-100 text-rose-800',
-                    textCls: 'text-rose-600'
+                    tone: 'amber',
+                    bannerText: 'ไม่มีเอกสารแสดงรายได้',
+                    shortLabel: 'ไม่มีเอกสารแสดงรายได้',
+                    summaryParen: 'ไม่มีเอกสารแสดงรายได้'
+                };
+            }
+            if (appInc <= 0 && calcInc > 0) {
+                return {
+                    tone: 'slate',
+                    bannerText: `${ref} • รอเทียบยอดใบแอป`,
+                    shortLabel: `Excel ${fmtNum(calcInc)} บ.`,
+                    summaryParen: `${ref} • รอเทียบยอดใบแอป`
+                };
+            }
+            if (appInc <= 0 && calcInc <= 0) {
+                return {
+                    tone: 'slate',
+                    bannerText: 'รอตรวจสอบกับที่คำนวณ',
+                    shortLabel: 'รอกรอกเทียบรายได้',
+                    summaryParen: 'รอตรวจสอบกับที่คำนวณ'
+                };
+            }
+            const diff = Math.abs(appInc - calcInc);
+            if (diff <= tol) {
+                return {
+                    tone: 'emerald',
+                    bannerText: `ตรงกับที่คำนวณ ${ref}`.trim(),
+                    shortLabel: `ตรงกับที่คำนวณ (${fmtNum(appInc)} บ.)`,
+                    summaryParen: `ตรงกับที่คำนวณ ${ref}`.trim()
                 };
             }
             return {
-                status: 'pending',
-                label: c.appIncome > 0 ? 'ไม่มีเอกสารแสดงรายได้' : 'รอตรวจสอบกับที่คำนวณ',
-                shortLabel: totals?.borrowerIncome > 0 ? `รอเทียบใบแอป${shortTag}` : (c.appIncome > 0 ? 'ไม่มีเอกสารแสดงรายได้' : 'รอกรอกเทียบรายได้'),
-                bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-600',
-                textCls: 'text-slate-500'
+                tone: 'rose',
+                bannerText: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท ${ref}`.trim(),
+                shortLabel: `ไม่ตรง (คำนวณได้ ${fmtNum(calcInc)} บ.)`,
+                summaryParen: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท ${ref}`.trim()
             };
         }
 
@@ -2337,7 +2345,6 @@
             if (!c) return;
             const t = calculateCaseTotals(c);
 
-            // Payslip steps
             const psStepsEl = document.getElementById('b-ps-steps');
             if (psStepsEl) {
                 psStepsEl.innerHTML = `
@@ -2346,130 +2353,116 @@
                     <div>3. เงินได้สุทธิ - ขั้นที่ 2 = <b>${fmtNum(t.ps3)}</b></div>
                     <div>4. ขั้นที่ 3 - โบนัส = <b>${fmtNum(t.ps4)}</b></div>
                     <div>5. โบนัส ÷ 12 = <b>${fmtNum(t.ps5)}</b></div>
-                    <div>6. ขั้นที่ 4 + ขั้นที่ 5 = <b>${fmtNum(t.ps6)}</b>${c.income.psOther50 > 0 ? ` + อื่นๆ (50%) = <b class="text-ntl-blue">${fmtNum(t.psFinal)} บาท</b>` : ` → สุทธิ = <b class="text-ntl-blue">${fmtNum(t.psFinal)} บาท</b>`}</div>`;
+                    <div>6. ขั้นที่ 4 + ขั้นที่ 5${c.income.psOther50 > 0 ? ' + อื่นๆ (50%)' : ''} = <b class="text-ntl-blue">${fmtNum(t.psFinal)} บาท</b></div>`;
             }
 
-            // Statement steps
             const stStepsEl = document.getElementById('b-st-steps');
             if (stStepsEl) {
                 if (c.income.stHasSpike && t.stCount >= 2) {
                     stStepsEl.innerHTML = `
-                        <div>กรอกแล้ว <b>${t.stCount} เดือน</b> (รวม ${fmtNum(t.stSum)} บ.) • <b>โหมดยอดโดด 5 ขั้นตอน Excel</b></div>
-                        <div>1. ยอดโดด = <b>${fmtNum(t.stSpikeVal)}</b> | 2. ปกติเฉลี่ย (${t.stCount - 1} เดือน) = <b>${fmtNum(t.stNormalAvg)}</b></div>
-                        <div>3. ยอดโดดลบปกติ = <b>${fmtNum(t.stDiff)}</b> | 4. เฉลี่ย 12 เดือน = <b>${fmtNum(t.stAvg12)}</b></div>
-                        <div>5. (ปกติ + เฉลี่ย 12 เดือน) × ${c.income.stPct || 100}% + อื่นๆ = <b class="text-ntl-blue">${fmtNum(t.stFinal)} บาท</b></div>`;
+                        <div>กรอกแล้ว <b>${t.stCount} เดือน</b> • <b>โหมดยอดโดด 5 ขั้นตอน</b></div>
+                        <div>1. ยอดโดด = <b>${fmtNum(t.stSpikeVal)}</b> | 2. ปกติเฉลี่ย = <b>${fmtNum(t.stNormalAvg)}</b></div>
+                        <div>3. ต่าง = <b>${fmtNum(t.stDiff)}</b> | 4. ÷12 = <b>${fmtNum(t.stAvg12)}</b></div>
+                        <div>5. สุทธิ = <b class="text-indigo-700">${fmtNum(t.stFinal)} บาท</b></div>`;
                 } else {
                     stStepsEl.innerHTML = `
-                        <div>กรอกแล้ว <b>${t.stCount} เดือน</b> | ยอดรวม = <b>${fmtNum(t.stSum)} บ.</b> | เฉลี่ย/เดือน = <b>${fmtNum(t.stNormalAvg)} บ.</b></div>
-                        <div>สุทธิ: (${fmtNum(t.stNormalAvg)} × ${c.income.stPct || 100}%) + อื่นๆ 50% (${fmtNum(c.income.stOther50 * 0.5)}) + อื่นๆ 100% (${fmtNum(c.income.stOther100)}) = <b class="text-ntl-blue">${fmtNum(t.stFinal)} บาท</b></div>`;
+                        <div>กรอกแล้ว <b>${t.stCount} เดือน</b> | รวม = <b>${fmtNum(t.stSum)} บ.</b> | เฉลี่ย = <b>${fmtNum(t.stNormalAvg)} บ.</b></div>
+                        <div>สุทธิ (${c.income.stPct || 100}% + อื่นๆ) = <b class="text-indigo-700">${fmtNum(t.stFinal)} บาท</b></div>`;
                 }
             }
 
-            // Source Badge & Calculated Displays
-            const srcBadge = document.getElementById('calc-source-badge');
-            if (srcBadge) srcBadge.textContent = t.borrowerSource;
-            const borDisp = document.getElementById('calc-borrower-display');
-            if (borDisp) borDisp.textContent = `${fmtNum(t.borrowerIncome)} บาท`;
-            const totDisp = document.getElementById('calc-total-display');
-            if (totDisp) totDisp.textContent = `${fmtNum(t.totalIncome)} บาท`;
-
-            // Guarantor & RI
             document.getElementById('g-panel-inputs')?.classList.toggle('hidden', !c.income.gEnable);
             document.getElementById('ri-inputs')?.classList.toggle('hidden', !c.income.riEnable);
             const riDisp = document.getElementById('ri-display');
             if (riDisp) {
                 riDisp.classList.toggle('hidden', !c.income.riEnable);
-                if (c.income.riEnable) riDisp.textContent = `RI คงเหลือสุทธิ: ${fmtNum(t.ri)} บาท`;
+                riDisp.textContent = `RI คงเหลือสุทธิ: ${fmtNum(t.ri)} บาท`;
             }
 
-            // Match Banner
-            const matchMeta = getIncomeMatchMeta(c, t);
+            const srcBadge = document.getElementById('calc-source-badge');
+            if (srcBadge) srcBadge.textContent = t.borrowerSource;
+            const bDisp = document.getElementById('calc-borrower-display');
+            if (bDisp) bDisp.textContent = `${fmtNum(t.borrowerIncome)} บาท`;
+            const tDisp = document.getElementById('calc-total-display');
+            if (tDisp) tDisp.textContent = `${fmtNum(t.totalIncome)} บาท`;
+
+            const match = getIncomeMatchMeta(c, t);
             const banner = document.getElementById('match-result-banner');
-            const refText = getIncomeRefText(c, t);
             if (banner) {
-                banner.className = matchMeta.bannerCls;
+                const bgCls = match.tone === 'emerald'
+                    ? 'bg-emerald-100 text-emerald-900 border border-emerald-200'
+                    : match.tone === 'rose'
+                        ? 'bg-rose-100 text-rose-900 border border-rose-200'
+                        : match.tone === 'amber'
+                            ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                            : 'bg-slate-100 text-slate-600';
+                banner.className = `flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold ${bgCls}`;
                 const firstSpan = banner.querySelector('span');
-                if (firstSpan) {
-                    firstSpan.textContent = refText
-                        ? `${matchMeta.label} ${refText}`
-                        : matchMeta.label;
-                }
+                if (firstSpan) firstSpan.textContent = match.bannerText;
             }
 
-            // Mobile bottom bar
-            const mName = document.getElementById('mobile-bar-name');
-            const mStatus = document.getElementById('mobile-bar-status');
-            if (mName) mName.textContent = getDisplayFullName(c) || 'เคสใหม่';
-            if (mStatus) {
-                mStatus.textContent = matchMeta.shortLabel;
-                mStatus.className = `text-[11px] font-semibold truncate ${matchMeta.textCls}`;
-            }
+            const mbName = document.getElementById('mobile-bar-name');
+            const mbStatus = document.getElementById('mobile-bar-status');
+            if (mbName) mbName.textContent = `${c.firstName || ''} ${c.lastName || ''}`.trim() || 'เคสใหม่';
+            if (mbStatus) mbStatus.textContent = match.shortLabel;
 
             updateSummaryUI(c);
         }
 
-        // ==================== DOCUMENT CHECKLIST (AUTO BY PRODUCT) ====================
+        // ==================== DOCUMENT CHECKLIST ====================
         function getDocCheckSummary(c) {
-            if (!c) return { docs: [], checked: [], missing: [], isComplete: false };
-            const docs = PRODUCT_DOCS[c.product] || [];
-            const map = (c.docsChecked && typeof c.docsChecked === 'object') ? c.docsChecked : {};
-            const checked = docs.filter(name => !!map[name]);
-            const missing = docs.filter(name => !map[name]);
+            const product = c?.product || 'Product 20 (ซื้อขาย)';
+            const list = PRODUCT_DOCS[product] || PRODUCT_DOCS['Product 20 (ซื้อขาย)'];
+            const checkedMap = c?.docsChecked || {};
+            const missing = list.filter(name => !checkedMap[name]);
+            const isComplete = missing.length === 0;
             return {
-                docs,
-                checked,
+                total: list.length,
+                checkedCount: list.length - missing.length,
                 missing,
-                isComplete: docs.length > 0 && missing.length === 0
+                isComplete,
+                summaryLine: isComplete ? 'เอกสารครบถ้วน' : `ขาด ${missing.join(', ')}`
             };
         }
 
         function renderDocChecklist(c) {
-            const section = document.getElementById('doc-checklist-section');
-            const label = document.getElementById('doc-checklist-product-label');
             const grid = document.getElementById('doc-checklist-grid');
-            const statusEl = document.getElementById('doc-checklist-status');
-            if (!section || !grid || !c) return;
+            const label = document.getElementById('doc-checklist-product-label');
+            const status = document.getElementById('doc-checklist-status');
+            if (!c || !grid) return;
 
-            const { docs, checked, missing, isComplete } = getDocCheckSummary(c);
-            if (label) label.textContent = c.product || '-';
+            const product = c.product || 'Product 20 (ซื้อขาย)';
+            if (label) label.textContent = getDisplayProduct(c);
+            const list = PRODUCT_DOCS[product] || PRODUCT_DOCS['Product 20 (ซื้อขาย)'];
+            const checkedMap = c.docsChecked || {};
 
-            if (docs.length === 0) {
-                section.classList.add('hidden');
-                return;
-            }
-            section.classList.remove('hidden');
-
-            const map = c.docsChecked || {};
-            grid.innerHTML = docs.map((name, idx) => {
-                const isOn = !!map[name];
-                return `<label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border cursor-pointer transition select-none ${isOn ? 'bg-emerald-100/80 border-emerald-400 text-emerald-950 font-semibold' : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-300'}">
-                    <input type="checkbox" ${isOn ? 'checked' : ''} onchange="toggleDocCheck(${idx}, this.checked)" class="w-4 h-4 accent-emerald-600 rounded shrink-0">
-                    <span class="text-xs leading-tight">${idx + 1}. ${escapeHtml(name)}</span>
+            grid.innerHTML = list.map((name, idx) => {
+                const isChecked = !!checkedMap[name];
+                return `<label class="cursor-pointer flex items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${isChecked ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-emerald-200 hover:bg-emerald-50'}">
+                    <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleDocItem(${idx}, this.checked)" class="w-4 h-4 accent-emerald-600 rounded shrink-0">
+                    <span class="truncate">${idx + 1}. ${escapeHtml(name)}</span>
                 </label>`;
             }).join('');
 
-            if (statusEl) {
-                if (isComplete) {
-                    statusEl.textContent = `✓ เอกสารครบถ้วน (${checked.length}/${docs.length} รายการ)`;
-                    statusEl.className = 'text-[11px] font-bold rounded-xl px-3 py-1.5 bg-emerald-600 text-white';
-                } else if (checked.length === 0) {
-                    statusEl.textContent = `ยังไม่ได้ติ๊กเช็ค (${docs.length} รายการ) — ขาด: ${missing.join(', ')}`;
-                    statusEl.className = 'text-[11px] font-semibold rounded-xl px-3 py-1.5 bg-white border border-amber-200 text-amber-800';
-                } else {
-                    statusEl.textContent = `ครบแล้ว ${checked.length}/${docs.length} • ขาด: ${missing.join(', ')}`;
-                    statusEl.className = 'text-[11px] font-semibold rounded-xl px-3 py-1.5 bg-amber-50 border border-amber-300 text-amber-900';
-                }
+            if (status) {
+                const info = getDocCheckSummary(c);
+                status.textContent = info.isComplete
+                    ? `✓ เอกสารครบถ้วน (${info.checkedCount}/${info.total})`
+                    : `เช็คแล้ว ${info.checkedCount}/${info.total} • ${info.summaryLine}`;
+                status.className = info.isComplete
+                    ? 'text-[11px] font-bold rounded-xl px-3 py-1.5 bg-emerald-100 border border-emerald-300 text-emerald-900'
+                    : 'text-[11px] font-semibold rounded-xl px-3 py-1.5 bg-white border border-amber-200 text-amber-800';
             }
         }
 
-        function toggleDocCheck(idx, isChecked) {
+        function toggleDocItem(idx, checked) {
             const c = getCurrentCase();
             if (!c) return;
-            const docs = PRODUCT_DOCS[c.product] || [];
-            const name = docs[idx];
+            const list = PRODUCT_DOCS[c.product] || PRODUCT_DOCS['Product 20 (ซื้อขาย)'];
+            const name = list[idx];
             if (!name) return;
-            if (!c.docsChecked || typeof c.docsChecked !== 'object') c.docsChecked = {};
-            c.docsChecked[name] = !!isChecked;
+            if (!c.docsChecked) c.docsChecked = {};
+            c.docsChecked[name] = !!checked;
             c.updatedAt = Date.now();
             renderDocChecklist(c);
             updateSummaryUI(c);
@@ -2479,53 +2472,56 @@
         function toggleAllDocs(state) {
             const c = getCurrentCase();
             if (!c) return;
-            const docs = PRODUCT_DOCS[c.product] || [];
-            if (docs.length === 0) return;
-            if (!c.docsChecked || typeof c.docsChecked !== 'object') c.docsChecked = {};
-            docs.forEach(name => {
-                c.docsChecked[name] = !!state;
-            });
+            const list = PRODUCT_DOCS[c.product] || PRODUCT_DOCS['Product 20 (ซื้อขาย)'];
+            if (!c.docsChecked) c.docsChecked = {};
+            list.forEach(name => { c.docsChecked[name] = !!state; });
             c.updatedAt = Date.now();
             renderDocChecklist(c);
             updateSummaryUI(c);
             scheduleCloudSave(c);
-            showToast(state ? 'ติ๊กเอกสารครบทุกรายการแล้ว' : 'ล้างการติ๊กเอกสารแล้ว');
         }
 
-        // ==================== NUMBERED REMARKS BUILDER ====================
-        function renderRemarkPresets(productKey) {
-            const label = document.getElementById('preset-product-label');
+        // ==================== REMARKS BUILDER ====================
+        function renderRemarkPresets(product) {
             const container = document.getElementById('remark-presets-container');
-            if (label) label.textContent = productKey || 'ทั้งหมด';
+            const label = document.getElementById('preset-product-label');
+            const key = REMARK_PRESETS[product] ? product : 'Product 20 (ซื้อขาย)';
+            if (label) label.textContent = product || key;
+            activeRemarkPresetTexts = [...(REMARK_PRESETS[key] || []), ...(REMARK_PRESETS.common || [])];
             if (!container) return;
-
-            const prodList = REMARK_PRESETS[productKey] || [];
-            activeRemarkPresetTexts = [...prodList, ...REMARK_PRESETS.common];
-
-            container.innerHTML = activeRemarkPresetTexts.map((txt, idx) => {
-                const isDoc = idx < prodList.length;
-                const cls = isDoc
-                    ? 'text-[11px] font-medium px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 transition active:scale-95'
-                    : 'text-[11px] font-medium px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-blue-50 hover:border-blue-200 border border-slate-200 text-slate-700 transition active:scale-95';
-                return `<button type="button" onclick="appendRemarkPresetByIndex(${idx})" class="${cls}">+ ${escapeHtml(txt)}</button>`;
-            }).join('');
+            container.innerHTML = activeRemarkPresetTexts.map((txt, idx) =>
+                `<button type="button" onclick="appendRemarkPresetByIndex(${idx})" class="text-[11px] font-medium px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-ntl-blue hover:text-white text-slate-700 border border-slate-200 transition active:scale-95">+ ${escapeHtml(txt)}</button>`
+            ).join('');
         }
 
         function appendRemarkPresetByIndex(idx) {
-            const text = activeRemarkPresetTexts[idx];
-            if (text) appendRemarkPreset(text);
+            const txt = activeRemarkPresetTexts[idx];
+            if (!txt) return;
+            appendRemarkPreset(txt);
+        }
+
+        function appendRemarkPreset(text) {
+            const c = getCurrentCase();
+            if (!c || !text) return;
+            if (!Array.isArray(c.remarks)) c.remarks = [];
+            const emptyIdx = c.remarks.findIndex(r => !r || r.trim() === '');
+            if (emptyIdx !== -1) c.remarks[emptyIdx] = text;
+            else c.remarks.push(text);
+            c.updatedAt = Date.now();
+            renderRemarksList(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
         }
 
         function renderRemarksList(c) {
             const container = document.getElementById('remarks-list-container');
             if (!container || !c) return;
             if (!Array.isArray(c.remarks) || c.remarks.length === 0) c.remarks = [''];
-
             container.innerHTML = c.remarks.map((text, idx) => `
                 <div class="flex items-center gap-2">
-                    <span class="w-6 h-6 rounded-lg bg-ntl-light text-ntl-blue text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}.</span>
-                    <input type="text" value="${escapeHtml(text)}" oninput="updateRemarkRow(${idx}, this.value)" autocomplete="off" placeholder="ระบุหมายเหตุข้อที่ ${idx + 1}..." class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm bg-white outline-none focus:border-ntl-blue">
-                    <button type="button" onclick="removeRemarkRow(${idx})" title="ลบข้อนี้" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition shrink-0">✕</button>
+                    <span class="w-6 text-right text-xs font-bold text-ntl-blue shrink-0">${idx + 1}.</span>
+                    <input type="text" value="${escapeHtml(text)}" oninput="updateRemarkRow(${idx}, this.value)" autocomplete="off" placeholder="พิมพ์หมายเหตุข้อที่ ${idx + 1}..." class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm bg-white outline-none focus:border-ntl-blue">
+                    <button type="button" onclick="removeRemarkRow(${idx})" title="ลบข้อนี้" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0 transition">✕</button>
                 </div>
             `).join('');
         }
@@ -2534,7 +2530,7 @@
             const c = getCurrentCase();
             if (!c) return;
             if (!Array.isArray(c.remarks)) c.remarks = [];
-            c.remarks.push(String(initialText));
+            c.remarks.push(initialText);
             c.updatedAt = Date.now();
             renderRemarksList(c);
             updateSummaryUI(c);
@@ -2543,7 +2539,8 @@
 
         function updateRemarkRow(idx, val) {
             const c = getCurrentCase();
-            if (!c || !Array.isArray(c.remarks)) return;
+            if (!c) return;
+            if (!Array.isArray(c.remarks)) c.remarks = [];
             c.remarks[idx] = val;
             c.updatedAt = Date.now();
             updateSummaryUI(c);
@@ -2552,24 +2549,9 @@
 
         function removeRemarkRow(idx) {
             const c = getCurrentCase();
-            if (!c || !Array.isArray(c.remarks)) return;
+            if (!c) return;
             c.remarks.splice(idx, 1);
             if (c.remarks.length === 0) c.remarks = [''];
-            c.updatedAt = Date.now();
-            renderRemarksList(c);
-            updateSummaryUI(c);
-            scheduleCloudSave(c);
-        }
-
-        function appendRemarkPreset(text) {
-            const c = getCurrentCase();
-            if (!c) return;
-            if (!Array.isArray(c.remarks)) c.remarks = [];
-            const clean = String(text || '').trim();
-            if (!clean) return;
-            const emptyIdx = c.remarks.findIndex(r => !r || r.trim() === '');
-            if (emptyIdx !== -1) c.remarks[emptyIdx] = clean;
-            else c.remarks.push(clean);
             c.updatedAt = Date.now();
             renderRemarksList(c);
             updateSummaryUI(c);
@@ -2584,155 +2566,116 @@
             renderRemarksList(c);
             updateSummaryUI(c);
             scheduleCloudSave(c);
-            showToast('ล้างรายการหมายเหตุแล้ว');
         }
 
-        // ==================== LIVE SUMMARY PREVIEW ====================
+        // ==================== SUMMARY BUILDER ====================
         function updateSummaryOptButtons() {
             Object.keys(SUMMARY_OPT_LABELS).forEach(key => {
                 const btn = document.getElementById(`opt-${key}`);
                 if (!btn) return;
                 const on = !!summaryOpts[key];
-                btn.textContent = `${on ? '✓ ' : '+ '}${SUMMARY_OPT_LABELS[key]}`;
+                btn.textContent = `${on ? '✓ ' : ''}${SUMMARY_OPT_LABELS[key]}`;
                 btn.className = on
-                    ? 'px-2.5 py-1 rounded-full border border-ntl-orange bg-ntl-orange text-white font-semibold transition'
+                    ? 'px-2.5 py-1 rounded-full border border-emerald-300 bg-emerald-500/30 text-emerald-50 font-semibold transition'
                     : 'px-2.5 py-1 rounded-full border border-white/25 bg-white/10 text-blue-100 hover:bg-white/20 transition';
             });
         }
 
         function toggleSummaryOpt(key) {
-            if (!(key in summaryOpts)) return;
             summaryOpts[key] = !summaryOpts[key];
             updateSummaryOptButtons();
-            const c = getCurrentCase();
-            if (c) updateSummaryUI(c);
+            updateSummaryUI(getCurrentCase());
         }
 
         function buildCaseSummaryText(c) {
             if (!c) return '';
-            const t = calculateCaseTotals(c);
-            const matchMeta = getIncomeMatchMeta(c, t);
-            const fullName = getDisplayFullName(c) || '-';
-            const custType = c.customerType || 'ลูกค้าใหม่';
-            const product = getDisplayProduct(c) || '-';
-            const empStatus = getDisplayEmpStatus(c) || '-';
-            const position = (c.position || '').trim() || '-';
-            const primaryIncomeNum = c.appIncome > 0 ? c.appIncome : t.borrowerIncome;
-            const ncb = (c.ncbCode || c.ncbLevel) ? `${c.ncbCode || ''}${c.ncbLevel || ''}` : '-';
+            const totals = calculateCaseTotals(c);
+            const match = getIncomeMatchMeta(c, totals);
+            const docInfo = getDocCheckSummary(c);
+            const fullName = `${(c.firstName || '').trim()} ${(c.lastName || '').trim()}`.trim() || '-';
+            const empStatusDisplay = c.empStatus === 'อาชีพ อื่นๆ (ระบุ)' ? (c.empStatusCustom || 'อื่นๆ') : (c.empStatus || '-');
+            const appIncText = c.appIncome > 0 ? `${fmtNum(c.appIncome)} บาท` : (totals.borrowerIncome > 0 ? `${fmtNum(totals.borrowerIncome)} บาท` : '-');
+            const remarks = (Array.isArray(c.remarks) ? c.remarks : []).map(r => (r || '').trim()).filter(Boolean);
 
             const lines = [];
-            if (summaryOpts.date) lines.push(`วันที่: ${c.date || todayISO()}`);
-            lines.push(`ชื่อ ${fullName} ${custType}`);
-            lines.push(`${product}`);
+            if (summaryOpts.date && c.date) lines.push(`วันที่: ${c.date}`);
+            lines.push(`${fullName} (${c.customerType || 'ลูกค้าใหม่'})`);
+            lines.push(`${getDisplayProduct(c)}`);
             if (summaryOpts.grade) {
-                lines.push(`เกรด: ${c.grade || '-'} | NCB: ${ncb}${c.contractNo ? ` | สัญญา: ${c.contractNo}` : ''}`);
+                const ncb = (c.ncbCode || c.ncbLevel) ? `${c.ncbCode || ''}${c.ncbLevel || ''}` : '-';
+                lines.push(`เกรด: ${c.grade || 'B00'} | NCB: ${ncb}`);
             }
-            lines.push(`สถานภาพการทำงาน: ${empStatus} ตำแหน่ง: ${position}`);
-            if (summaryOpts.company && (c.company || '').trim()) {
-                lines.push(`บริษัท/สถานที่ทำงาน: ${c.company.trim()}`);
-            }
-            // แสดงแหล่งอ้างอิงการคำนวณ (สลิปเงินเดือน / STM / ประเมินรายได้) คู่กับสถานะเทียบยอด
-            const refText = getIncomeRefText(c, t);
-            let incomeStatusText = matchMeta.label;
-            if (refText) {
-                incomeStatusText = (matchMeta.status === 'pending' && t.borrowerIncome > 0)
-                    ? `${refText} • รอเทียบยอดใบแอป`
-                    : `${matchMeta.label} ${refText}`;
-            }
-            lines.push(`รายได้หลัก: ${primaryIncomeNum > 0 ? fmtNum(primaryIncomeNum) + ' บาท' : '-'} (${incomeStatusText})`);
-            if (summaryOpts.excel) {
-                lines.push(`ยอดคำนวณ Excel (${t.borrowerSource}): ${fmtNum(t.borrowerIncome)} บาท${c.income.gEnable ? ` | รวมผู้ค้ำ: ${fmtNum(t.totalIncome)} บาท` : ''}`);
+            lines.push(`สถานภาพการทำงาน: ${empStatusDisplay}${c.position ? ` ตำแหน่ง: ${c.position}` : ''}`);
+            if (summaryOpts.company && c.company) lines.push(`บริษัท: ${c.company}`);
+            lines.push(`รายได้หลัก: ${appIncText} (${match.summaryParen})`);
+            if (summaryOpts.excel && totals.borrowerIncome > 0) {
+                lines.push(`ยอดคำนวณ Excel: ${fmtNum(totals.borrowerIncome)} บาท${totals.gFinal > 0 ? ` (รวมผู้ค้ำ ${fmtNum(totals.totalIncome)} บาท)` : ''}`);
             }
             if (summaryOpts.ri && c.income.riEnable) {
-                lines.push(`RI คงเหลือสุทธิ: ${fmtNum(t.ri)} บาท`);
+                lines.push(`RI คงเหลือสุทธิ: ${fmtNum(totals.ri)} บาท`);
             }
-
-            const validRemarks = (Array.isArray(c.remarks) ? c.remarks : [])
-                .map(r => (r || '').trim())
-                .filter(Boolean);
-
-            // เพิ่มบรรทัดสรุปสถานะเอกสารอัตโนมัติ (ครบถ้วน / ขาดอะไรบ้าง)
             if (summaryOpts.docs) {
-                const docSum = getDocCheckSummary(c);
-                if (docSum.docs.length > 0) {
-                    if (docSum.isComplete) {
-                        lines.push('เอกสารครบถ้วน');
-                    } else {
-                        lines.push(`เอกสาร: ขาด ${docSum.missing.join(', ')}`);
-                    }
-                }
+                lines.push(docInfo.summaryLine);
             }
-
-            if (validRemarks.length > 0) {
-                validRemarks.forEach((r, idx) => lines.push(`${idx + 1}. ${r}`));
-            }
-
+            remarks.forEach((r, idx) => lines.push(`${idx + 1}. ${r}`));
             return maskSensitive(lines.join('\n'));
         }
 
         function updateSummaryUI(c) {
             const ta = document.getElementById('summary-preview-textarea');
-            const badge = document.getElementById('preview-mode-badge');
             const notice = document.getElementById('manual-edit-notice');
-            if (!c || !ta) return;
-
-            if (c.manualSummary) {
-                if (document.activeElement !== ta) ta.value = c.summaryText || buildCaseSummaryText(c);
+            const badge = document.getElementById('preview-mode-badge');
+            if (!ta || !c) return;
+            if (typeof c.manualSummary === 'string') {
+                if (ta.value !== c.manualSummary) ta.value = c.manualSummary;
+                notice?.classList.remove('hidden');
                 if (badge) {
                     badge.textContent = 'แก้ไขเอง';
-                    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/30 border border-amber-300/50 text-amber-100 shrink-0';
+                    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-300/40 text-amber-100 shrink-0';
                 }
-                notice?.classList.remove('hidden');
             } else {
-                const autoText = buildCaseSummaryText(c);
-                ta.value = autoText;
-                c.summaryText = autoText;
+                ta.value = buildCaseSummaryText(c);
+                notice?.classList.add('hidden');
                 if (badge) {
                     badge.textContent = 'อัตโนมัติ';
                     badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/40 text-emerald-100 shrink-0';
                 }
-                notice?.classList.add('hidden');
             }
         }
 
         function handleManualSummaryEdit() {
             const c = getCurrentCase();
             if (!c) return;
-            c.manualSummary = true;
-            c.summaryText = getVal('summary-preview-textarea');
+            c.manualSummary = getVal('summary-preview-textarea');
             c.updatedAt = Date.now();
+            document.getElementById('manual-edit-notice')?.classList.remove('hidden');
             const badge = document.getElementById('preview-mode-badge');
-            const notice = document.getElementById('manual-edit-notice');
             if (badge) {
                 badge.textContent = 'แก้ไขเอง';
-                badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/30 border border-amber-300/50 text-amber-100 shrink-0';
+                badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-300/40 text-amber-100 shrink-0';
             }
-            notice?.classList.remove('hidden');
             scheduleCloudSave(c);
         }
 
         function resetSummaryToAuto() {
             const c = getCurrentCase();
             if (!c) return;
-            c.manualSummary = false;
+            c.manualSummary = null;
             c.updatedAt = Date.now();
             updateSummaryUI(c);
             scheduleCloudSave(c);
-            showToast('กลับมาอัปเดตข้อความสรุปอัตโนมัติแล้ว');
+            showToast('กลับไปใช้ข้อความสรุปอัตโนมัติแล้ว');
         }
 
         function copyCurrentSummary() {
-            const c = getCurrentCase();
-            if (!c) return;
-            const text = c.manualSummary ? (getVal('summary-preview-textarea') || c.summaryText) : buildCaseSummaryText(c);
-            copyTextWithAutoClear(text, 'คัดลอกสรุปเคสแล้ว (ล้างอัตโนมัติใน 60 วิ)');
+            const text = getVal('summary-preview-textarea');
+            copyTextWithAutoClear(text, 'คัดลอกข้อความสรุปแล้ว (ล้าง Clipboard ใน 60 วิ)');
         }
 
         // ==================== DAILY SUMMARY MODAL ====================
         function openDailySummaryModal() {
-            renderDailySummaryContent(dailySummaryMode || 'today');
+            renderDailySummaryContent('today');
             document.getElementById('daily-summary-modal')?.classList.remove('hidden');
-            if (window.lucide) lucide.createIcons();
         }
 
         function closeDailySummaryModal() {
@@ -2743,57 +2686,47 @@
             dailySummaryMode = mode === 'all' ? 'all' : 'today';
             const btnToday = document.getElementById('daily-filter-today');
             const btnAll = document.getElementById('daily-filter-all');
-            if (btnToday) btnToday.className = dailySummaryMode === 'today' ? 'px-3 py-1.5 rounded-xl bg-ntl-blue text-white text-xs font-semibold' : 'px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold';
-            if (btnAll) btnAll.className = dailySummaryMode === 'all' ? 'px-3 py-1.5 rounded-xl bg-ntl-blue text-white text-xs font-semibold' : 'px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold';
+            const activeCls = 'px-3 py-1.5 rounded-xl bg-ntl-blue text-white text-xs font-semibold';
+            const inactiveCls = 'px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold';
+            if (btnToday) btnToday.className = dailySummaryMode === 'today' ? activeCls : inactiveCls;
+            if (btnAll) btnAll.className = dailySummaryMode === 'all' ? activeCls : inactiveCls;
 
-            const today = todayISO();
+            const realCases = cases.filter(c => !c._isPlaceholder);
             const list = dailySummaryMode === 'today'
-                ? cases.filter(c => c.date === today && !c._isPlaceholder)
-                : cases.filter(c => !c._isPlaceholder);
-
-            const targetList = list.length > 0 ? list : (dailySummaryMode === 'all' ? cases : []);
-            const text = targetList.length > 0
-                ? targetList.map((c, i) => `=== เคสที่ ${i + 1} ===\n${c.manualSummary && c.summaryText ? maskSensitive(c.summaryText) : buildCaseSummaryText(c)}`).join('\n\n')
-                : 'ยังไม่มีเคสที่บันทึกข้อมูลในหมวดนี้ครับ';
+                ? realCases.filter(c => c.date === todayISO())
+                : realCases;
+            const text = list.length > 0
+                ? list.map((c, idx) => `--- เคสที่ ${idx + 1} ---\n${typeof c.manualSummary === 'string' ? c.manualSummary : buildCaseSummaryText(c)}`).join('\n\n')
+                : 'ยังไม่มีเคสในช่วงเวลาที่เลือก';
             setVal('daily-summary-textarea', text);
         }
 
-        // ==================== EXPLANATION LETTER IMAGE SUMMARIZER (GEMINI VISION) ====================
+        // ==================== LETTER IMAGE DROP / PASTE INIT ====================
         function initLetterDropAndPaste() {
-            const dropzone = document.getElementById('letter-dropzone');
-            if (dropzone) {
-                ['dragenter', 'dragover'].forEach(ev => {
-                    dropzone.addEventListener(ev, (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        dropzone.classList.add('border-indigo-500', 'bg-indigo-100/70');
-                    });
+            const dz = document.getElementById('letter-dropzone');
+            if (dz) {
+                dz.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    dz.classList.add('border-indigo-500', 'bg-indigo-100/60');
                 });
-                ['dragleave', 'drop'].forEach(ev => {
-                    dropzone.addEventListener(ev, (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        dropzone.classList.remove('border-indigo-500', 'bg-indigo-100/70');
-                    });
+                dz.addEventListener('dragleave', () => {
+                    dz.classList.remove('border-indigo-500', 'bg-indigo-100/60');
                 });
-                dropzone.addEventListener('drop', (e) => {
-                    const files = Array.from(e.dataTransfer?.files || []);
-                    if (files.length > 0) processLetterFiles(files);
+                dz.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    dz.classList.remove('border-indigo-500', 'bg-indigo-100/60');
+                    if (e.dataTransfer?.files?.length) {
+                        processLetterFiles(Array.from(e.dataTransfer.files));
+                    }
                 });
             }
-
-            // Support Ctrl+V pasting screenshots of explanation letters directly
             window.addEventListener('paste', (e) => {
                 const mainApp = document.getElementById('main-app');
                 if (!mainApp || mainApp.classList.contains('hidden')) return;
                 const items = Array.from(e.clipboardData?.items || []);
-                const imageFiles = items
-                    .filter(item => item.type && item.type.startsWith('image/'))
-                    .map(item => item.getAsFile())
-                    .filter(Boolean);
-                if (imageFiles.length > 0) {
-                    e.preventDefault();
-                    processLetterFiles(imageFiles);
+                const imgFiles = items.filter(it => it.type && it.type.startsWith('image/')).map(it => it.getAsFile()).filter(Boolean);
+                if (imgFiles.length > 0) {
+                    processLetterFiles(imgFiles);
                 }
             });
         }
@@ -2821,10 +2754,10 @@
                     };
                     img.onload = () => {
                         try {
-                            const maxSide = 1600;
+                            const maxDim = 1400;
                             let { width, height } = img;
-                            if (width > maxSide || height > maxSide) {
-                                const scale = maxSide / Math.max(width, height);
+                            if (width > maxDim || height > maxDim) {
+                                const scale = maxDim / Math.max(width, height);
                                 width = Math.round(width * scale);
                                 height = Math.round(height * scale);
                             }
