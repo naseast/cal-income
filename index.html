@@ -2325,8 +2325,8 @@
             }
             return {
                 status: 'pending',
-                label: 'รอตรวจสอบกับที่คำนวณ',
-                shortLabel: totals?.borrowerIncome > 0 ? `รอเทียบใบแอป${shortTag}` : 'รอกรอกเทียบรายได้',
+                label: c.appIncome > 0 ? 'ไม่มีเอกสารแสดงรายได้' : 'รอตรวจสอบกับที่คำนวณ',
+                shortLabel: totals?.borrowerIncome > 0 ? `รอเทียบใบแอป${shortTag}` : (c.appIncome > 0 ? 'ไม่มีเอกสารแสดงรายได้' : 'รอกรอกเทียบรายได้'),
                 bannerCls: 'flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-600',
                 textCls: 'text-slate-500'
             };
