@@ -609,68 +609,103 @@
                         </div>
                     </div>
 
-                    <!-- Optional Guarantor & RI Accordion -->
+                    <!-- Guarantor Section (Always visible — no accordion hiding) -->
+                    <div class="rounded-2xl border border-blue-200 bg-blue-50/40 p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="inline-flex items-center gap-1.5 text-xs font-bold text-ntl-blue cursor-pointer">
+                                <input id="g-enable" type="checkbox" onchange="handleIncomeChange()" class="w-4 h-4 accent-ntl-blue rounded">
+                                มีผู้ค้ำประกัน (ใบแอป &amp; คำนวณรายได้)
+                            </label>
+                            <select id="g-pct" onchange="handleIncomeChange()" class="rounded-lg border border-blue-200 px-2 py-1 text-[11px] font-semibold bg-white outline-none">
+                                <option value="0.5">คิด 50%</option>
+                                <option value="1">คิด 100%</option>
+                            </select>
+                        </div>
+                        <div id="g-panel-inputs" class="hidden space-y-2.5 rounded-xl bg-white border border-blue-200 p-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">ชื่อ–นามสกุลผู้ค้ำ (ถ้ามี)</label>
+                                    <input id="g-name" type="text" autocomplete="off" oninput="handleIncomeChange()" placeholder="เช่น สมหญิง ใจดี" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white outline-none focus:border-ntl-blue">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-ntl-blue mb-0.5">รายได้หลักตามใบแอป (ผู้ค้ำ)</label>
+                                    <div class="flex gap-1">
+                                        <input id="g-app-income" type="number" oninput="handleIncomeChange()" placeholder="บาท" class="w-full rounded-lg border border-blue-300 px-2.5 py-1.5 text-xs font-bold text-ntl-dark bg-white outline-none focus:border-ntl-blue">
+                                        <button type="button" onclick="useCalculatedGuarantorIncome()" title="ดึงยอดคำนวณผู้ค้ำ" class="shrink-0 text-[10px] font-semibold bg-blue-50 hover:bg-blue-100 border border-blue-300 text-ntl-blue px-2 rounded-lg transition">ดึงยอด ↑</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">สถานภาพการทำงานและรายได้ (ผู้ค้ำ)</label>
+                                    <select id="g-empStatus" onchange="handleGuarantorEmpStatusChange()" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white outline-none focus:border-ntl-blue">
+                                        <option value="">-- เลือกสถานภาพการทำงาน --</option>
+                                        <option value="เจ้าของกิจการ-มีทะเบียนการค้า">เจ้าของกิจการ-มีทะเบียนการค้า</option>
+                                        <option value="เจ้าของกิจการ-ไม่มีทะเบียนการค้า">เจ้าของกิจการ-ไม่มีทะเบียนการค้า</option>
+                                        <option value="เกษตรกร">เกษตรกร</option>
+                                        <option value="ก่อสร้างรายย่อย">ก่อสร้างรายย่อย</option>
+                                        <option value="ทหาร, ตำรวจ">ทหาร, ตำรวจ</option>
+                                        <option value="นัก น.ส.พ., ทนาย">นัก น.ส.พ., ทนาย</option>
+                                        <option value="นักการเมือง">นักการเมือง</option>
+                                        <option value="เจ้าหน้าที่สรรพากร, เจ้าหน้าที่ สคบ.">เจ้าหน้าที่สรรพากร, เจ้าหน้าที่ สคบ.</option>
+                                        <option value="จักรยานยนต์รับจ้าง">จักรยานยนต์รับจ้าง</option>
+                                        <option value="หาบเร่-แผงลอย">หาบเร่-แผงลอย</option>
+                                        <option value="ลูกจ้างชั่วคราว, พนง.ใน line ผลิต, ลูกจ้างตามงบประมาณ">ลูกจ้างชั่วคราว, พนง.ใน line ผลิต, ลูกจ้างตามงบประมาณ</option>
+                                        <option value="พนักงานส่งเอกสาร, แม่บ้านทำความสะอาด">พนักงานส่งเอกสาร, แม่บ้านทำความสะอาด</option>
+                                        <option value="คนขับแท็กซี่">คนขับแท็กซี่</option>
+                                        <option value="ข้าราชการ">ข้าราชการ</option>
+                                        <option value="พนักงานรัฐวิสาหกิจ">พนักงานรัฐวิสาหกิจ</option>
+                                        <option value="เกษียณราชการ/รัฐวิสาหกิจ(เฉพาะรับบำนาญ)">เกษียณราชการ/รัฐวิสาหกิจ(เฉพาะรับบำนาญ)</option>
+                                        <option value="พนักงานเอกชน">พนักงานเอกชน</option>
+                                        <option value="แพทย์, ทันตแพทย์, สัตวแพทย์, วิศวกร, สถาปัตย์">แพทย์, ทันตแพทย์, สัตวแพทย์, วิศวกร, สถาปัตย์</option>
+                                        <option value="ศาล, อัยการ">ศาล, อัยการ</option>
+                                        <option value="ลูกจ้างทั่วไป">ลูกจ้างทั่วไป</option>
+                                        <option value="พ่อบ้าน/แม่บ้าน">พ่อบ้าน/แม่บ้าน</option>
+                                        <option value="อาชีพ อื่นๆ (ระบุ)">อาชีพ อื่นๆ (ระบุ)</option>
+                                    </select>
+                                    <input id="g-empStatus-custom" type="text" autocomplete="off" oninput="handleIncomeChange()" placeholder="ระบุอาชีพอื่นๆ (ผู้ค้ำ)..." class="hidden mt-1 w-full rounded-lg border border-amber-300 px-2.5 py-1 text-[11px] bg-white outline-none focus:border-amber-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">ตำแหน่ง (ผู้ค้ำ)</label>
+                                    <input id="g-position" type="text" autocomplete="off" oninput="handleIncomeChange()" placeholder="เช่น พนักงานขาย, ช่าง" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white outline-none focus:border-ntl-blue">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">ยอดคำนวณหลัก</label>
+                                    <input id="g-inc-main" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs bg-white outline-none focus:border-ntl-blue">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">อื่นๆ (50%)</label>
+                                    <input id="g-inc-other50" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-lg border border-amber-300 px-2 py-1 text-xs bg-white outline-none focus:border-amber-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-emerald-800 mb-0.5">อื่นๆ (100%)</label>
+                                    <input id="g-inc-other100" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-lg border border-emerald-300 px-2 py-1 text-xs bg-white outline-none focus:border-emerald-500">
+                                </div>
+                            </div>
+                            <div id="g-match-banner" class="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold bg-slate-100 text-slate-600">
+                                รอเปรียบเทียบรายได้ผู้ค้ำ
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Optional RI Accordion -->
                     <details class="group rounded-2xl border border-slate-200 bg-slate-50/70">
                         <summary class="cursor-pointer list-none px-3.5 py-2 flex items-center justify-between text-xs font-semibold text-slate-600 hover:text-ntl-blue">
-                            <span>+ รายได้ผู้ค้ำประกัน &amp; คำนวณ RI (เพิ่มเติม)</span>
+                            <span>+ คำนวณ RI คงเหลือสุทธิ (เพิ่มเติม)</span>
                             <i data-lucide="chevron-down" class="w-4 h-4 transition group-open:rotate-180"></i>
                         </summary>
-                        <div class="px-3.5 pb-3 pt-2 space-y-3 border-t border-slate-200/70">
-                            <div class="space-y-2">
-                                <div class="flex items-center justify-between gap-2">
-                                    <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
-                                        <input id="g-enable" type="checkbox" onchange="handleIncomeChange()" class="w-4 h-4 accent-ntl-blue rounded">
-                                        มีผู้ค้ำประกัน (ใบแอป &amp; คำนวณรายได้)
-                                    </label>
-                                    <select id="g-pct" onchange="handleIncomeChange()" class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] bg-white outline-none">
-                                        <option value="0.5">คิด 50%</option>
-                                        <option value="1">คิด 100%</option>
-                                    </select>
-                                </div>
-                                <div id="g-panel-inputs" class="hidden space-y-2.5 rounded-xl bg-white border border-blue-200 p-3">
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        <div>
-                                            <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">ชื่อ–นามสกุลผู้ค้ำ (ถ้ามี)</label>
-                                            <input id="g-name" type="text" autocomplete="off" oninput="handleIncomeChange()" placeholder="เช่น สมหญิง ใจดี" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white outline-none focus:border-ntl-blue">
-                                        </div>
-                                        <div>
-                                            <label class="block text-[10px] font-semibold text-ntl-blue mb-0.5">รายได้หลักตามใบแอป (ผู้ค้ำ)</label>
-                                            <div class="flex gap-1">
-                                                <input id="g-app-income" type="number" oninput="handleIncomeChange()" placeholder="บาท" class="w-full rounded-lg border border-blue-300 px-2.5 py-1.5 text-xs font-bold text-ntl-dark bg-white outline-none focus:border-ntl-blue">
-                                                <button type="button" onclick="useCalculatedGuarantorIncome()" title="ดึงยอดคำนวณผู้ค้ำ" class="shrink-0 text-[10px] font-semibold bg-blue-50 hover:bg-blue-100 border border-blue-300 text-ntl-blue px-2 rounded-lg transition">ดึงยอด ↑</button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="grid grid-cols-3 gap-2">
-                                        <div>
-                                            <label class="block text-[10px] font-semibold text-slate-600 mb-0.5">ยอดคำนวณหลัก</label>
-                                            <input id="g-inc-main" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs bg-white outline-none focus:border-ntl-blue">
-                                        </div>
-                                        <div>
-                                            <label class="block text-[10px] font-semibold text-amber-800 mb-0.5">อื่นๆ (50%)</label>
-                                            <input id="g-inc-other50" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-lg border border-amber-300 px-2 py-1 text-xs bg-white outline-none focus:border-amber-500">
-                                        </div>
-                                        <div>
-                                            <label class="block text-[10px] font-semibold text-emerald-800 mb-0.5">อื่นๆ (100%)</label>
-                                            <input id="g-inc-other100" type="number" oninput="handleIncomeChange()" placeholder="0" class="w-full rounded-lg border border-emerald-300 px-2 py-1 text-xs bg-white outline-none focus:border-emerald-500">
-                                        </div>
-                                    </div>
-                                    <div id="g-match-banner" class="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold bg-slate-100 text-slate-600">
-                                        รอเปรียบเทียบรายได้ผู้ค้ำ
-                                    </div>
-                                </div>
+                        <div class="px-3.5 pb-3 pt-2 space-y-2 border-t border-slate-200/70">
+                            <label class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 cursor-pointer">
+                                <input id="ri-enable" type="checkbox" onchange="handleIncomeChange()" class="w-4 h-4 accent-emerald-600 rounded">
+                                คำนวณ RI คงเหลือสุทธิ
+                            </label>
+                            <div id="ri-inputs" class="hidden grid grid-cols-2 gap-2">
+                                <input id="ri-expense" type="number" oninput="handleIncomeChange()" placeholder="ค่าใช้จ่าย/เดือน" class="rounded-lg border border-emerald-300 px-2 py-1 text-xs bg-white outline-none">
+                                <input id="ri-debt" type="number" oninput="handleIncomeChange()" placeholder="ภาระหนี้/เดือน" class="rounded-lg border border-emerald-300 px-2 py-1 text-xs bg-white outline-none">
                             </div>
-                            <div class="pt-2 border-t border-slate-200/70 space-y-2">
-                                <label class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 cursor-pointer">
-                                    <input id="ri-enable" type="checkbox" onchange="handleIncomeChange()" class="w-4 h-4 accent-emerald-600 rounded">
-                                    คำนวณ RI คงเหลือสุทธิ
-                                </label>
-                                <div id="ri-inputs" class="hidden grid grid-cols-2 gap-2">
-                                    <input id="ri-expense" type="number" oninput="handleIncomeChange()" placeholder="ค่าใช้จ่าย/เดือน" class="rounded-lg border border-emerald-300 px-2 py-1 text-xs bg-white outline-none">
-                                    <input id="ri-debt" type="number" oninput="handleIncomeChange()" placeholder="ภาระหนี้/เดือน" class="rounded-lg border border-emerald-300 px-2 py-1 text-xs bg-white outline-none">
-                                </div>
-                                <p id="ri-display" class="text-[11px] font-semibold text-emerald-800 hidden"></p>
-                            </div>
+                            <p id="ri-display" class="text-[11px] font-semibold text-emerald-800 hidden"></p>
                         </div>
                     </details>
                 </div>
@@ -1953,6 +1988,9 @@
                     gEnable: false,
                     gPct: 0.5,
                     gName: '',
+                    gEmpStatus: '',
+                    gEmpStatusCustom: '',
+                    gPosition: '',
                     gAppIncome: 0,
                     gMain: 0,
                     gOther50: 0,
@@ -2141,6 +2179,10 @@
             if (gEnableEl) gEnableEl.checked = !!inc.gEnable;
             setVal('g-pct', inc.gPct || 0.5);
             setVal('g-name', inc.gName || '');
+            setVal('g-empStatus', inc.gEmpStatus || '');
+            setVal('g-empStatus-custom', inc.gEmpStatusCustom || '');
+            document.getElementById('g-empStatus-custom')?.classList.toggle('hidden', inc.gEmpStatus !== 'อาชีพ อื่นๆ (ระบุ)');
+            setVal('g-position', inc.gPosition || '');
             setVal('g-app-income', inc.gAppIncome || '');
             setVal('g-inc-main', inc.gMain || '');
             setVal('g-inc-other50', inc.gOther50 || '');
@@ -2208,6 +2250,12 @@
             const val = getVal('case-empStatus');
             document.getElementById('case-empStatus-custom')?.classList.toggle('hidden', val !== 'อาชีพ อื่นๆ (ระบุ)');
             handleCoreChange();
+        }
+
+        function handleGuarantorEmpStatusChange() {
+            const val = getVal('g-empStatus');
+            document.getElementById('g-empStatus-custom')?.classList.toggle('hidden', val !== 'อาชีพ อื่นๆ (ระบุ)');
+            handleIncomeChange();
         }
 
         function handleCoreChange() {
@@ -2284,6 +2332,9 @@
             inc.gEnable = !!document.getElementById('g-enable')?.checked;
             inc.gPct = parseFloat(getVal('g-pct')) || 0.5;
             inc.gName = getVal('g-name');
+            inc.gEmpStatus = getVal('g-empStatus');
+            inc.gEmpStatusCustom = getVal('g-empStatus-custom');
+            inc.gPosition = getVal('g-position');
             inc.gAppIncome = numVal('g-app-income');
             inc.gMain = numVal('g-inc-main');
             inc.gOther50 = numVal('g-inc-other50');
@@ -3001,7 +3052,12 @@
                 const gMatch = getGuarantorMatchMeta(c, totals);
                 const gName = (c.income.gName || '').trim();
                 const gLabel = gName ? `ผู้ค้ำ (${gName})` : 'ผู้ค้ำ';
+                const gEmpDisplay = c.income.gEmpStatus === 'อาชีพ อื่นๆ (ระบุ)' ? (c.income.gEmpStatusCustom || 'อื่นๆ') : (c.income.gEmpStatus || '');
+                const gPos = (c.income.gPosition || '').trim();
                 lines.push(gMatch.summaryLine.replace(/^ผู้ค้ำ/, gLabel));
+                if (gEmpDisplay || gPos) {
+                    lines.push(`สถานภาพการทำงาน (${gLabel}): ${gEmpDisplay || '-'}${gPos ? ` ตำแหน่ง: ${gPos}` : ''}`);
+                }
             }
             if (summaryOpts.ri && c.income.riEnable) {
                 lines.push(`RI คงเหลือสุทธิ: ${fmtNum(totals.ri)} บาท`);
