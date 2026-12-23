@@ -3177,14 +3177,17 @@
             box.classList.remove('hidden');
         }
 
-        async function fetchGeminiWithBackoff(url, payload, maxRetries = 3) {
+        async function fetchGeminiWithBackoff(url, payload, maxRetries = 3, apiKey = '') {
             const delays = [1000, 2000, 4000];
             let lastErr = null;
+            const headers = { 'Content-Type': 'application/json' };
+            if (apiKey) headers['x-goog-api-key'] = apiKey;
+
             for (let attempt = 0; attempt <= maxRetries; attempt++) {
                 try {
                     const response = await fetch(url, {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers,
                         body: JSON.stringify(payload)
                     });
                     if (response.ok) return await response.json();
@@ -3267,7 +3270,7 @@
 
                 // Leave apiKey empty so Canvas automatically injects it at runtime; optional custom key supports GitHub Pages
                 const apiKey = getVal('ai-custom-key').trim() || '';
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent`;
 
                 const payload = {
                     contents: [{ role: 'user', parts }],
@@ -3293,7 +3296,7 @@
                     }
                 };
 
-                const result = await fetchGeminiWithBackoff(apiUrl, payload, 3);
+                const result = await fetchGeminiWithBackoff(apiUrl, payload, 3, apiKey);
                 const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
                 if (!rawText) throw new Error('ไม่ได้รับคำตอบจาก AI กรุณาลองใหม่อีกครั้ง');
 
