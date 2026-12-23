@@ -2595,6 +2595,9 @@
         function getGuarantorMatchMeta(c, totals) {
             const appInc = Number(c?.income?.gAppIncome || 0);
             const calcInc = Number(totals?.gRaw || 0);
+            const gPct = Number(c?.income?.gPct || 0.5);
+            const gPctLabel = Math.round(gPct * 100);
+            const gFinal = Number(totals?.gFinal || 0);
             const tol = Number(c?.tolerance || 1);
             if (appInc <= 0 && calcInc <= 0) {
                 return { tone: 'slate', bannerText: 'รอเปรียบเทียบรายได้ผู้ค้ำ', summaryLine: 'ผู้ค้ำ — รายได้หลัก: ไม่ได้กรอก' };
@@ -2603,91 +2606,24 @@
                 return { tone: 'amber', bannerText: 'ไม่มีเอกสารแสดงรายได้ผู้ค้ำ', summaryLine: `ผู้ค้ำ — รายได้หลัก: ${fmtNum(appInc)} บาท (ไม่มีเอกสารแสดงรายได้)` };
             }
             if (appInc <= 0 && calcInc > 0) {
-                return { tone: 'slate', bannerText: `คำนวณได้ ${fmtNum(calcInc)} บาท • รอเทียบใบแอปผู้ค้ำ`, summaryLine: `ผู้ค้ำ — รายได้หลัก: ${fmtNum(calcInc)} บาท (คำนวณได้ ${fmtNum(calcInc)} บาท)` };
+                return {
+                    tone: 'slate',
+                    bannerText: `คำนวณได้ ${fmtNum(calcInc)} บาท • คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท • รอเทียบใบแอปผู้ค้ำ`,
+                    summaryLine: `ผู้ค้ำ — รายได้หลัก: ${fmtNum(calcInc)} บาท (คำนวณได้ ${fmtNum(calcInc)} บาท คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท)`
+                };
             }
             const diff = Math.abs(appInc - calcInc);
             if (diff <= tol) {
-                return { tone: 'emerald', bannerText: `ตรงกับที่คำนวณ (${fmtNum(calcInc)} บาท)`, summaryLine: `ผู้ค้ำ — รายได้หลัก: ${fmtNum(appInc)} บาท (ตรงกับที่คำนวณ)` };
+                return {
+                    tone: 'emerald',
+                    bannerText: `ตรงกับที่คำนวณ (${fmtNum(calcInc)} บาท • คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท)`,
+                    summaryLine: `ผู้ค้ำ — รายได้หลัก: ${fmtNum(appInc)} บาท (ตรงกับที่คำนวณ คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท)`
+                };
             }
-            return { tone: 'rose', bannerText: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท`, summaryLine: `ผู้ค้ำ — รายได้หลัก: ${fmtNum(appInc)} บาท (ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท)` };
-        }
-
-        // ==================== EXCEL CALCULATIONS ====================
-        function calculateCaseTotals(c) {
-            const inc = c.income;
-            const ps1 = inc.psTotal - inc.psBase - inc.psBonus - inc.psOther100;
-            const ps2 = ps1 / 2;
-            const ps3 = inc.psNet - ps2;
-            const ps4 = ps3 - inc.psBonus;
-            const ps5 = inc.psBonus / 12;
-            const ps6 = ps4 + ps5;
-            const psHas = inc.psTotal > 0 || inc.psNet > 0 || inc.psBase > 0 || inc.psOther50 > 0 || inc.psOther100 > 0;
-            const psFinal = Math.max(0, ps6) + (inc.psOther50 * 0.5);
-
-            const stArr = (Array.isArray(inc.stMonths) ? inc.stMonths : [0, 0, 0, 0, 0, 0]).map(v => parseFloat(v) || 0);
-            const stFilled = stArr.filter(v => v > 0);
-            const stCount = stFilled.length;
-            const stSum = stFilled.reduce((a, b) => a + b, 0);
-            const stPct = (inc.stPct > 0 ? inc.stPct : 100) / 100;
-            let stSpikeVal = 0;
-            let stNormalAvg = stCount > 0 ? stSum / stCount : 0;
-            let stDiff = 0;
-            let stAvg12 = 0;
-            let stBaseBeforePct = stNormalAvg;
-
-            if (inc.stHasSpike && stCount >= 2) {
-                stSpikeVal = Math.max(...stFilled);
-                stNormalAvg = (stSum - stSpikeVal) / (stCount - 1);
-                stDiff = Math.max(0, stSpikeVal - stNormalAvg);
-                stAvg12 = stDiff / 12;
-                stBaseBeforePct = stNormalAvg + stAvg12;
-            }
-            const stHas = stCount > 0 || inc.stOther50 > 0 || inc.stOther100 > 0;
-            const stFinal = (stBaseBeforePct * stPct) + (inc.stOther50 * 0.5) + inc.stOther100;
-
-            const estHas = inc.estMain > 0;
-            const estFinal = inc.estMain;
-
-            let borrowerIncome = 0;
-            let borrowerSource = 'ยังไม่กรอก';
-            let sourceRefText = '';
-
-            if (borrowerTab === 'payslip' && psHas) {
-                borrowerIncome = psFinal;
-                borrowerSource = 'สลิปเงินเดือน';
-                sourceRefText = 'อ้างอิงจากสลิปเงินเดือน';
-            } else if (borrowerTab === 'stmt' && stHas) {
-                borrowerIncome = stFinal;
-                borrowerSource = 'Statement';
-                sourceRefText = inc.stHasSpike ? 'อ้างอิงจาก STM สูตรยอดโดด' : 'อ้างอิงจาก STM';
-            } else if (borrowerTab === 'est' && estHas) {
-                borrowerIncome = estFinal;
-                borrowerSource = 'ประเมินรายได้';
-                sourceRefText = 'อ้างอิงจากประเมินรายได้';
-            } else if (psHas) {
-                borrowerIncome = psFinal;
-                borrowerSource = 'สลิปเงินเดือน';
-                sourceRefText = 'อ้างอิงจากสลิปเงินเดือน';
-            } else if (stHas) {
-                borrowerIncome = stFinal;
-                borrowerSource = 'Statement';
-                sourceRefText = inc.stHasSpike ? 'อ้างอิงจาก STM สูตรยอดโดด' : 'อ้างอิงจาก STM';
-            } else if (estHas) {
-                borrowerIncome = estFinal;
-                borrowerSource = 'ประเมินรายได้';
-                sourceRefText = 'อ้างอิงจากประเมินรายได้';
-            }
-
-            const gRaw = inc.gMain + (inc.gOther50 * 0.5) + inc.gOther100;
-            const gFinal = inc.gEnable ? gRaw * (inc.gPct || 0.5) : 0;
-            const totalIncome = borrowerIncome + gFinal;
-            const ri = inc.riEnable ? (totalIncome - inc.riExpense - inc.riDebt) : 0;
-
             return {
-                ps1, ps2, ps3, ps4, ps5, ps6, psFinal,
-                stCount, stSum, stSpikeVal, stNormalAvg, stDiff, stAvg12, stFinal,
-                estFinal, borrowerIncome, borrowerSource, sourceRefText,
-                gRaw, gFinal, totalIncome, ri
+                tone: 'rose',
+                bannerText: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท • คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท`,
+                summaryLine: `ผู้ค้ำ — รายได้หลัก: ${fmtNum(appInc)} บาท (ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท)`
             };
         }
 
@@ -3058,39 +2994,8 @@
                 if (gEmpDisplay || gPos) {
                     lines.push(`สถานภาพการทำงาน (${gLabel}): ${gEmpDisplay || '-'}${gPos ? ` ตำแหน่ง: ${gPos}` : ''}`);
                 }
-            }
-            if (summaryOpts.ri && c.income.riEnable) {
-                lines.push(`RI คงเหลือสุทธิ: ${fmtNum(totals.ri)} บาท`);
-            }
-            if (summaryOpts.occ) {
-                const occReport = buildOccupationVerificationReport(c);
-                if (occReport && occReport.summaryLine) lines.push(occReport.summaryLine);
-            }
-            if (summaryOpts.docs) {
-                lines.push(docInfo.summaryLine);
-            }
-            remarks.forEach((r, idx) => lines.push(`${idx + 1}. ${r}`));
-            return maskSensitive(lines.join('\n'));
-        }
-
-        function updateSummaryUI(c) {
-            const ta = document.getElementById('summary-preview-textarea');
-            const notice = document.getElementById('manual-edit-notice');
-            const badge = document.getElementById('preview-mode-badge');
-            if (!ta || !c) return;
-            if (typeof c.manualSummary === 'string') {
-                if (ta.value !== c.manualSummary) ta.value = c.manualSummary;
-                notice?.classList.remove('hidden');
-                if (badge) {
-                    badge.textContent = 'แก้ไขเอง';
-                    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-300/40 text-amber-100 shrink-0';
-                }
-            } else {
-                ta.value = buildCaseSummaryText(c);
-                notice?.classList.add('hidden');
-                if (badge) {
-                    badge.textContent = 'อัตโนมัติ';
-                    badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/40 text-emerald-100 shrink-0';
+                if (totals.totalIncome > 0) {
+                    lines.push(`รายได้รวมผู้กู้ + ผู้ค้ำ: ${fmtNum(totals.totalIncome)} บาท`);
                 }
             }
         }
