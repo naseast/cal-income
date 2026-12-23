@@ -2313,8 +2313,11 @@
             let descParts = [];
             let evidences = [];
 
-            if (isStableOccupation || hasIncomeProof) {
-                // อาชีพที่เป็นหลักเป็นแหล่ง หรือมีสลิปเงินเดือน / STM ไม่ต้องบังคับตรวจสอบอาชีพ (ยกเว้นอายุงาน < 6 เดือน)
+            if (hasIncomeProof) {
+                // หากมีการกรอกสลิปเงินเดือน หรือ Statement (STM) ไม่ต้องตรวจสอบอาชีพ
+                occNeedCheck = false;
+            } else if (isStableOccupation) {
+                // อาชีพที่เป็นหลักเป็นแหล่ง ไม่ต้องบังคับตรวจสอบอาชีพ (ยกเว้นอายุงาน < 6 เดือน)
                 occNeedCheck = workNeedCheck;
             } else if (isUnregBusiness) {
                 occNeedCheck = true;
@@ -2348,7 +2351,7 @@
                 evidences.push('หลักฐานที่มาของรายได้', 'เอกสารผู้ค้ำประกัน');
             }
 
-            if (workNeedCheck) {
+            if (occNeedCheck && workNeedCheck) {
                 descParts.push(`อายุงาน ${formatYM(workTotalMonths)} (< 6 เดือน) → ต้องตรวจสอบอาชีพ`);
             }
             if (homeNeedCheck) {
