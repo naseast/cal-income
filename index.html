@@ -108,25 +108,23 @@
                     <button type="button" id="tab-register" onclick="switchAuthTab('register')" class="py-2.5 rounded-xl text-slate-500 hover:text-slate-700 transition">สมัครสมาชิกใหม่</button>
                 </div>
 
-                <!-- Error Box -->
+                <!-- Error Message -->
                 <div id="auth-error" class="hidden rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700 font-medium"></div>
 
                 <form id="auth-form" onsubmit="handleAuthSubmit(event)" autocomplete="off" class="space-y-3.5">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อผู้ใช้ (Username) — ไม่ต้องใช้อีเมล</label>
-                        <input id="auth-username" type="text" required autocomplete="off" placeholder="เช่น ntl01, somchai" class="w-full rounded-2xl border border-slate-300 px-4 py-2.5 text-sm focus:border-ntl-blue focus:ring-2 focus:ring-ntl-blue/20 outline-none">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อผู้ใช้ (Username)</label>
+                        <input id="auth-username" type="text" required autocomplete="off" placeholder="เช่น ntl01 หรือ somchai" class="w-full rounded-2xl border border-slate-300 px-4 py-2.5 text-sm focus:border-ntl-blue focus:ring-2 focus:ring-ntl-blue/20 outline-none">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่าน (Password)</label>
-                        <input id="auth-password" type="password" required minlength="6" autocomplete="new-password" oninput="updatePasswordRulesUI()" placeholder="••••••••" class="w-full rounded-2xl border border-slate-300 px-4 py-2.5 text-sm focus:border-ntl-blue focus:ring-2 focus:ring-ntl-blue/20 outline-none">
-                        <!-- Real-time Password Rules Checklist (แสดงเฉพาะตอนสมัครสมาชิกใหม่) -->
-                        <div id="auth-pw-rules" class="hidden mt-2 rounded-2xl bg-slate-50 border border-slate-200 p-3 text-[11px] space-y-1">
-                            <p class="font-semibold text-slate-700 mb-1">เงื่อนไขรหัสผ่าน (ตอนสมัครสมาชิก):</p>
-                            <div id="pw-rule-len" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ขั้นต่ำ 8 ตัวอักษร (แนะนำ 8–12 ตัวขึ้นไป)</div>
-                            <div id="pw-rule-upper" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ตัวพิมพ์ใหญ่ (A–Z) อย่างน้อย 1 ตัว</div>
-                            <div id="pw-rule-lower" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ตัวพิมพ์เล็ก (a–z) อย่างน้อย 1 ตัว</div>
-                            <div id="pw-rule-num" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ตัวเลข (0–9) อย่างน้อย 1 ตัว</div>
-                            <div id="pw-rule-special" class="flex items-center gap-1.5 text-slate-500"><span>○</span> อักขระพิเศษ (เช่น ! @ # $ % &amp; * _) อย่างน้อย 1 ตัว</div>
+                        <input id="auth-password" type="password" required minlength="6" oninput="updatePasswordRulesUI()" autocomplete="new-password" placeholder="••••••••" class="w-full rounded-2xl border border-slate-300 px-4 py-2.5 text-sm focus:border-ntl-blue focus:ring-2 focus:ring-ntl-blue/20 outline-none">
+                        <div id="auth-pw-rules" class="hidden mt-2 rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-[11px] space-y-1">
+                            <p id="pw-rule-len" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ขั้นต่ำ 8 ตัวอักษร (แนะนำ 8–12 ตัวขึ้นไป)</p>
+                            <p id="pw-rule-upper" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ตัวพิมพ์ใหญ่ (A–Z) อย่างน้อย 1 ตัว</p>
+                            <p id="pw-rule-lower" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ตัวพิมพ์เล็ก (a–z) อย่างน้อย 1 ตัว</p>
+                            <p id="pw-rule-num" class="flex items-center gap-1.5 text-slate-500"><span>○</span> ตัวเลข (0–9) อย่างน้อย 1 ตัว</p>
+                            <p id="pw-rule-special" class="flex items-center gap-1.5 text-slate-500"><span>○</span> อักขระพิเศษ (เช่น ! @ # $ % &amp; * _) อย่างน้อย 1 ตัว</p>
                         </div>
                     </div>
                     <button id="auth-submit-btn" type="submit" class="w-full rounded-2xl bg-ntl-blue hover:bg-ntl-dark text-white font-semibold py-3 text-sm shadow-lg transition flex items-center justify-center gap-2">
@@ -341,8 +339,67 @@
                             <input id="case-empStatus-custom" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="ระบุอาชีพอื่นๆ..." class="hidden mt-1.5 w-full rounded-xl border border-amber-300 px-3 py-1.5 text-xs bg-white outline-none focus:border-amber-500">
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">ตำแหน่งงาน</label>
-                            <input id="case-position" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="เช่น ช่างเทคนิค, พนักงานขาย" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-ntl-blue outline-none">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ตำแหน่ง</label>
+                            <input id="case-position" type="text" autocomplete="off" oninput="handleCoreChange()" placeholder="เช่น พนักงานขาย, ช่าง" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-ntl-blue outline-none">
+                        </div>
+                    </div>
+
+                    <!-- อายุงาน & อายุที่พัก (ปี / เดือน) -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="block text-xs font-semibold text-slate-700">อายุงาน <span class="text-[10px] text-amber-700 font-normal">&lt; 6 เดือน = ตรวจอาชีพ</span></label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="relative">
+                                    <input id="case-workYears" type="number" min="0" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-9 py-2 text-sm focus:border-ntl-blue outline-none">
+                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">ปี</span>
+                                </div>
+                                <div class="relative">
+                                    <input id="case-workMonths" type="number" min="0" max="11" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-11 py-2 text-sm focus:border-ntl-blue outline-none">
+                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">เดือน</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="space-y-1">
+                            <label class="block text-xs font-semibold text-slate-700">อายุที่พัก <span class="text-[10px] text-amber-700 font-normal">&lt; 1 ปี = ตรวจที่พัก</span></label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="relative">
+                                    <input id="case-homeYears" type="number" min="0" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-9 py-2 text-sm focus:border-ntl-blue outline-none">
+                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">ปี</span>
+                                </div>
+                                <div class="relative">
+                                    <input id="case-homeMonths" type="number" min="0" max="11" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-11 py-2 text-sm focus:border-ntl-blue outline-none">
+                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">เดือน</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Auto Occupation & Residence Verification Report (รายงานตรวจสอบอาชีพ/ที่พักอัตโนมัติ) -->
+                    <div id="occ-report-card" class="hidden rounded-2xl border p-3.5 space-y-2.5 transition">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <i data-lucide="shield-alert" class="w-4 h-4 shrink-0"></i>
+                                <span class="text-xs font-bold truncate">รายงานตรวจสอบอาชีพ / ที่พัก</span>
+                            </div>
+                            <span id="occ-risk-badge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full shrink-0">เกณฑ์ปกติ</span>
+                        </div>
+                        <p id="occ-report-title" class="text-xs font-bold leading-snug"></p>
+                        <p id="occ-report-desc" class="text-[11px] leading-relaxed"></p>
+                        <div id="occ-report-evidences" class="flex flex-wrap gap-1.5"></div>
+                        <!-- ช่องติ๊กยืนยันการตรวจสอบแล้ว -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-black/10">
+                            <label class="cursor-pointer flex items-center gap-2 rounded-xl border bg-white/90 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-white">
+                                <input id="case-occVerified" type="checkbox" onchange="handleCoreChange()" class="w-4 h-4 accent-emerald-600 rounded shrink-0">
+                                <span>ตรวจสอบอาชีพแล้ว</span>
+                            </label>
+                            <label class="cursor-pointer flex items-center gap-2 rounded-xl border bg-white/90 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-white">
+                                <input id="case-homeVerified" type="checkbox" onchange="handleCoreChange()" class="w-4 h-4 accent-emerald-600 rounded shrink-0">
+                                <span>ตรวจสอบที่พักแล้ว</span>
+                            </label>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-black/10">
+                            <button type="button" onclick="copyOccReport()" class="text-[11px] font-semibold bg-white/90 hover:bg-white border border-black/15 text-slate-700 px-2.5 py-1 rounded-lg transition">คัดลอกรายงาน</button>
+                            <button type="button" onclick="addOccReportToRemarks()" class="text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white px-2.5 py-1 rounded-lg transition">+ ใส่หมายเหตุตรวจสอบ</button>
                         </div>
                     </div>
 
@@ -751,6 +808,7 @@
                         <button type="button" id="opt-excel" onclick="toggleSummaryOpt('excel')" class="px-2.5 py-1 rounded-full border transition"></button>
                         <button type="button" id="opt-ri" onclick="toggleSummaryOpt('ri')" class="px-2.5 py-1 rounded-full border transition"></button>
                         <button type="button" id="opt-docs" onclick="toggleSummaryOpt('docs')" class="px-2.5 py-1 rounded-full border transition"></button>
+                        <button type="button" id="opt-occ" onclick="toggleSummaryOpt('occ')" class="px-2.5 py-1 rounded-full border transition"></button>
                     </div>
 
                     <!-- Live Editable Textarea -->
@@ -931,7 +989,8 @@
             company: 'บริษัท',
             excel: 'ยอด Excel',
             ri: 'RI',
-            docs: 'เช็กเอกสาร'
+            docs: 'เช็กเอกสาร',
+            occ: 'ตรวจอาชีพ'
         };
 
         // รายการติ๊กเช็คเอกสารแยกตาม Product
@@ -992,7 +1051,8 @@
             company: false,
             excel: false,
             ri: false,
-            docs: true
+            docs: true,
+            occ: true
         };
 
         // Active rendered preset list (safe index lookup avoids quote-escaping bugs)
@@ -1810,6 +1870,12 @@
                 empStatus: '',
                 empStatusCustom: '',
                 position: '',
+                workYears: '',
+                workMonths: '',
+                homeYears: '',
+                homeMonths: '',
+                occVerified: false,
+                homeVerified: false,
                 appIncome: 0,
                 matchOverride: 'auto',
                 tolerance: 1,
@@ -1991,6 +2057,14 @@
             setVal('case-empStatus-custom', c.empStatusCustom || '');
             document.getElementById('case-empStatus-custom')?.classList.toggle('hidden', c.empStatus !== 'อาชีพ อื่นๆ (ระบุ)');
             setVal('case-position', c.position || '');
+            setVal('case-workYears', c.workYears ?? '');
+            setVal('case-workMonths', c.workMonths ?? '');
+            setVal('case-homeYears', c.homeYears ?? '');
+            setVal('case-homeMonths', c.homeMonths ?? '');
+            const occVerEl = document.getElementById('case-occVerified');
+            if (occVerEl) occVerEl.checked = !!c.occVerified;
+            const homeVerEl = document.getElementById('case-homeVerified');
+            if (homeVerEl) homeVerEl.checked = !!c.homeVerified;
 
             setVal('case-appIncome', c.appIncome || '');
             setVal('case-matchOverride', c.matchOverride || 'auto');
@@ -2017,37 +2091,36 @@
             setVal('b-st-pct', inc.stPct ?? 100);
             setVal('b-st-other50', inc.stOther50 || '');
             setVal('b-st-other100', inc.stOther100 || '');
-
             setVal('b-est-main', inc.estMain || '');
 
-            const gEn = document.getElementById('g-enable');
-            if (gEn) gEn.checked = !!inc.gEnable;
+            const gEnableEl = document.getElementById('g-enable');
+            if (gEnableEl) gEnableEl.checked = !!inc.gEnable;
             setVal('g-pct', inc.gPct || 0.5);
             setVal('g-inc-main', inc.gMain || '');
             setVal('g-inc-other50', inc.gOther50 || '');
             setVal('g-inc-other100', inc.gOther100 || '');
 
-            const riEn = document.getElementById('ri-enable');
-            if (riEn) riEn.checked = !!inc.riEnable;
+            const riEnableEl = document.getElementById('ri-enable');
+            if (riEnableEl) riEnableEl.checked = !!inc.riEnable;
             setVal('ri-expense', inc.riExpense || '');
             setVal('ri-debt', inc.riDebt || '');
 
-            borrowerTab = c.borrowerTab || 'payslip';
-            updateBorrowerTabUI();
+            switchBorrowerTab(c.borrowerTab || 'payslip', true);
             renderDocChecklist(c);
-            renderRemarkPresets(c.product || 'Product 20 (ซื้อขาย)');
+            renderRemarkPresets(getDisplayProduct(c));
             renderRemarksList(c);
-            updateSummaryOptButtons();
+            renderOccupationReport(c);
             recalculateAll();
         }
 
         function setCustomerTypeUI(type) {
+            const isNew = (type || 'ลูกค้าใหม่') === 'ลูกค้าใหม่';
             const btnNew = document.getElementById('btn-cust-new');
             const btnOld = document.getElementById('btn-cust-old');
             const activeCls = 'py-1.5 rounded-lg text-xs font-semibold bg-ntl-blue text-white shadow-sm transition';
             const inactiveCls = 'py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-800 transition';
-            if (btnNew) btnNew.className = type === 'ลูกค้าใหม่' ? activeCls : inactiveCls;
-            if (btnOld) btnOld.className = type === 'ลูกค้าเก่า' ? activeCls : inactiveCls;
+            if (btnNew) btnNew.className = isNew ? activeCls : inactiveCls;
+            if (btnOld) btnOld.className = isNew ? inactiveCls : activeCls;
         }
 
         function setCustomerType(type) {
@@ -2064,7 +2137,7 @@
             }
             c.updatedAt = Date.now();
             renderCaseList();
-            updateSummaryUI(c);
+            recalculateAll();
             scheduleCloudSave(c);
         }
 
@@ -2075,17 +2148,15 @@
             document.getElementById('case-product-custom')?.classList.toggle('hidden', c.product !== 'อื่นๆ');
             c.updatedAt = Date.now();
             renderDocChecklist(c);
-            renderRemarkPresets(c.product);
+            renderRemarkPresets(getDisplayProduct(c));
             renderCaseList();
-            updateSummaryUI(c);
+            recalculateAll();
             scheduleCloudSave(c);
         }
 
         function handleEmpStatusChange() {
-            const c = getCurrentCase();
-            if (!c) return;
-            c.empStatus = getVal('case-empStatus');
-            document.getElementById('case-empStatus-custom')?.classList.toggle('hidden', c.empStatus !== 'อาชีพ อื่นๆ (ระบุ)');
+            const val = getVal('case-empStatus');
+            document.getElementById('case-empStatus-custom')?.classList.toggle('hidden', val !== 'อาชีพ อื่นๆ (ระบุ)');
             handleCoreChange();
         }
 
@@ -2100,6 +2171,12 @@
             c.empStatus = getVal('case-empStatus');
             c.empStatusCustom = getVal('case-empStatus-custom');
             c.position = getVal('case-position');
+            c.workYears = getVal('case-workYears');
+            c.workMonths = getVal('case-workMonths');
+            c.homeYears = getVal('case-homeYears');
+            c.homeMonths = getVal('case-homeMonths');
+            c.occVerified = !!document.getElementById('case-occVerified')?.checked;
+            c.homeVerified = !!document.getElementById('case-homeVerified')?.checked;
             c.appIncome = numVal('case-appIncome');
             c.matchOverride = getVal('case-matchOverride') || 'auto';
             c.tolerance = parseFloat(getVal('case-tolerance')) || 1;
@@ -2109,12 +2186,16 @@
             c.ncbLevel = getVal('case-ncbLevel');
             c.company = getVal('case-company');
             c.updatedAt = Date.now();
+            renderOccupationReport(c);
             renderCaseList();
             recalculateAll();
             scheduleCloudSave(c);
         }
 
-        function updateBorrowerTabUI() {
+        function switchBorrowerTab(tab, silent = false) {
+            borrowerTab = (tab === 'stmt' || tab === 'est') ? tab : 'payslip';
+            const c = getCurrentCase();
+            if (c) c.borrowerTab = borrowerTab;
             ['payslip', 'stmt', 'est'].forEach(t => {
                 document.getElementById(`bpanel-${t}`)?.classList.toggle('hidden', t !== borrowerTab);
                 const btn = document.getElementById(`btab-${t}`);
@@ -2124,14 +2205,11 @@
                         : 'py-2 px-1.5 rounded-xl text-slate-500 transition';
                 }
             });
-        }
-
-        function switchBorrowerTab(tab) {
-            borrowerTab = tab;
-            const c = getCurrentCase();
-            if (c) c.borrowerTab = tab;
-            updateBorrowerTabUI();
-            recalculateAll();
+            if (!silent && c) {
+                c.updatedAt = Date.now();
+                recalculateAll();
+                scheduleCloudSave(c);
+            }
         }
 
         function handleIncomeChange() {
@@ -2164,8 +2242,216 @@
             inc.riDebt = numVal('ri-debt');
 
             c.updatedAt = Date.now();
+            renderCaseList();
             recalculateAll();
             scheduleCloudSave(c);
+        }
+
+        function buildOccupationVerificationReport(c) {
+            const rawStatus = (c?.empStatus || '').trim();
+            const custom = (c?.empStatusCustom || '').trim();
+            const position = (c?.position || '').trim();
+            const combined = `${rawStatus} ${custom} ${position}`.toLowerCase();
+
+            const hasVal = (v) => v !== '' && v !== null && v !== undefined;
+            const workHasInput = hasVal(c?.workYears) || hasVal(c?.workMonths);
+            const homeHasInput = hasVal(c?.homeYears) || hasVal(c?.homeMonths);
+            const workTotalMonths = workHasInput ? ((parseFloat(c?.workYears) || 0) * 12) + (parseFloat(c?.workMonths) || 0) : null;
+            const homeTotalMonths = homeHasInput ? ((parseFloat(c?.homeYears) || 0) * 12) + (parseFloat(c?.homeMonths) || 0) : null;
+            const formatYM = (totalM) => {
+                const y = Math.floor(totalM / 12);
+                const m = Math.round(totalM % 12);
+                const parts = [];
+                if (y > 0) parts.push(`${y} ปี`);
+                if (m > 0 || y === 0) parts.push(`${m} เดือน`);
+                return parts.join(' ');
+            };
+
+            const workNeedCheck = Number.isFinite(workTotalMonths) && workTotalMonths < 6;
+            const homeNeedCheck = Number.isFinite(homeTotalMonths) && homeTotalMonths < 12;
+            const occVerified = !!c?.occVerified;
+            const homeVerified = !!c?.homeVerified;
+
+            if (!rawStatus && !workNeedCheck && !homeNeedCheck) return null;
+
+            const isFreelance = /ฟรีแลนซ์|อาชีพอิสระ|freelance|รับงาน/.test(combined);
+            const isUnregBusiness = rawStatus === 'เจ้าของกิจการ-ไม่มีทะเบียนการค้า' || rawStatus === 'หาบเร่-แผงลอย';
+            const isCashDaily = [
+                'ก่อสร้างรายย่อย',
+                'จักรยานยนต์รับจ้าง',
+                'ลูกจ้างชั่วคราว, พนง.ใน line ผลิต, ลูกจ้างตามงบประมาณ',
+                'พนักงานส่งเอกสาร, แม่บ้านทำความสะอาด',
+                'คนขับแท็กซี่',
+                'ลูกจ้างทั่วไป'
+            ].includes(rawStatus) || /รับเงินสด|รายวัน|รับจ้าง|ช่าง|ขับรถ|ผู้รับเหมา/.test(combined);
+            const isFarmer = rawStatus === 'เกษตรกร' || /เกษตร|ไร่|นา|สวน|ประมง|ปศุสัตว์/.test(combined);
+            const isRegBusiness = rawStatus === 'เจ้าของกิจการ-มีทะเบียนการค้า';
+            const isHomemaker = rawStatus === 'พ่อบ้าน/แม่บ้าน';
+
+            // ตรวจสอบว่ามีเอกสารแสดงรายได้เป็นหลักเป็นแหล่ง (สลิปเงินเดือน หรือ Statement) หรือไม่
+            const inc = c?.income || {};
+            const hasPayslipDoc = (inc.psTotal > 0 || inc.psNet > 0 || inc.psBase > 0 || inc.psOther50 > 0 || inc.psOther100 > 0);
+            const hasStmtDoc = (Array.isArray(inc.stMonths) && inc.stMonths.some(v => Number(v) > 0)) || inc.stOther50 > 0 || inc.stOther100 > 0;
+            const hasIncomeProof = hasPayslipDoc || hasStmtDoc;
+
+            // กลุ่มอาชีพที่เป็นหลักเป็นแหล่ง (ข้าราชการ, รัฐวิสาหกิจ, พนักงานเอกชน, วิชาชีพเฉพาะ, ศาล/อัยการ ฯลฯ)
+            const isStableOccupation = [
+                'ข้าราชการ',
+                'พนักงานรัฐวิสาหกิจ',
+                'เกษียณราชการ/รัฐวิสาหกิจ(เฉพาะรับบำนาญ)',
+                'พนักงานเอกชน',
+                'ทหาร, ตำรวจ',
+                'แพทย์, ทันตแพทย์, สัตวแพทย์, วิศวกร, สถาปัตย์',
+                'ศาล, อัยการ',
+                'เจ้าหน้าที่สรรพากร, เจ้าหน้าที่ สคบ.',
+                'นัก น.ส.พ., ทนาย',
+                'นักการเมือง'
+            ].includes(rawStatus);
+
+            let occNeedCheck = workNeedCheck;
+            let baseTitle = rawStatus || 'ตรวจสอบอายุงาน / ที่พัก';
+            let descParts = [];
+            let evidences = [];
+
+            if (isStableOccupation || hasIncomeProof) {
+                // อาชีพที่เป็นหลักเป็นแหล่ง หรือมีสลิปเงินเดือน / STM ไม่ต้องบังคับตรวจสอบอาชีพ (ยกเว้นอายุงาน < 6 เดือน)
+                occNeedCheck = workNeedCheck;
+            } else if (isUnregBusiness) {
+                occNeedCheck = true;
+                baseTitle = 'ค้าขาย / เจ้าของกิจการที่ยังไม่ได้จดทะเบียน';
+                descParts.push('ไม่มีงบการเงิน/ทะเบียนพาณิชย์ ควรตรวจยอดเข้าบัญชีต่อเนื่อง สัญญาเช่าหน้าร้าน หรือหลักฐานซื้อ–ขาย');
+                evidences.push('สเตทเมนต์ต่อเนื่อง 6 เดือน', 'สัญญาเช่าหน้าร้าน', 'หลักฐานซื้อ–ขาย / บิลเงินสด');
+            } else if (isFarmer) {
+                occNeedCheck = true;
+                baseTitle = 'เกษตรกร';
+                descParts.push('ควรตรวจสเตทเมนต์ควบคู่กับหลักฐานยืนยันการเพาะปลูก/ผลผลิต');
+                evidences.push('สเตทเมนต์ย้อนหลัง', 'สมุดทะเบียนเกษตรกร / หลักฐานเพาะปลูก');
+            } else if (isCashDaily) {
+                occNeedCheck = true;
+                baseTitle = 'พนักงานรับเงินสด / ลูกจ้างรายวัน / รับจ้าง';
+                descParts.push('ควรมีหนังสือรับรองรายได้ รายการเดินบัญชีต่อเนื่อง และหลักฐานการทำงาน/แอปรับงาน');
+                evidences.push('หนังสือรับรองรายได้', 'สเตทเมนต์ต่อเนื่อง', 'หลักฐานการทำงาน / แอปรับงาน');
+            } else if (isFreelance || rawStatus === 'อาชีพ อื่นๆ (ระบุ)') {
+                occNeedCheck = true;
+                baseTitle = 'ฟรีแลนซ์และอาชีพอิสระ / อาชีพอื่นๆ';
+                descParts.push('รายได้ขึ้นลงตามงานและมักไม่มีสลิปเงินเดือน ควรตรวจสเตทเมนต์ย้อนหลังหรือหลักฐานรับงานเพิ่ม');
+                evidences.push('สเตทเมนต์ย้อนหลัง 6 เดือน', 'หลักฐานรับงาน / ทวิ 50');
+            } else if (isRegBusiness) {
+                occNeedCheck = true;
+                baseTitle = 'เจ้าของกิจการ (มีทะเบียนการค้า)';
+                descParts.push('ตรวจความตรงกันของทะเบียนพาณิชย์กับบัญชีรับรายได้');
+                evidences.push('ใบทะเบียนพาณิชย์ / DBD', 'สเตทเมนต์กิจการต่อเนื่อง');
+            } else if (isHomemaker) {
+                occNeedCheck = true;
+                baseTitle = 'พ่อบ้าน / แม่บ้าน';
+                descParts.push('ควรตรวจที่มาของรายได้และเอกสารผู้สนับสนุน/ผู้ค้ำประกัน');
+                evidences.push('หลักฐานที่มาของรายได้', 'เอกสารผู้ค้ำประกัน');
+            }
+
+            if (workNeedCheck) {
+                descParts.push(`อายุงาน ${formatYM(workTotalMonths)} (< 6 เดือน) → ต้องตรวจสอบอาชีพ`);
+            }
+            if (homeNeedCheck) {
+                descParts.push(`อายุที่พัก ${formatYM(homeTotalMonths)} (< 1 ปี) → ต้องตรวจสอบที่พัก`);
+            }
+
+            // สรุปอัตโนมัติในหมายเหตุตามสถานะการติ๊ก
+            const missingChecks = [];
+            if (occNeedCheck && !occVerified) missingChecks.push('ไม่ได้ตรวจสอบอาชีพ');
+            if (homeNeedCheck && !homeVerified) missingChecks.push('ไม่ได้ตรวจสอบที่พัก');
+
+            const doneChecks = [];
+            if (occNeedCheck && occVerified) doneChecks.push('ตรวจสอบอาชีพแล้ว');
+            if (homeNeedCheck && homeVerified) doneChecks.push('ตรวจสอบที่พักแล้ว');
+
+            let summaryLine = '';
+            if (missingChecks.length > 0) {
+                summaryLine = missingChecks.join(' และ ');
+            } else if (doneChecks.length > 0) {
+                summaryLine = doneChecks.join(' และ ');
+            }
+
+            if (!occNeedCheck && !homeNeedCheck) {
+                return null;
+            }
+
+            const level = missingChecks.length > 0 ? 'high' : 'normal';
+            const badge = missingChecks.length > 0
+                ? 'ยังไม่ได้ตรวจสอบ'
+                : 'ตรวจสอบครบแล้ว ✓';
+
+            return {
+                level,
+                badge,
+                title: baseTitle,
+                desc: descParts.join(' • '),
+                evidences,
+                summaryLine
+            };
+        }
+
+        function renderOccupationReport(c) {
+            const card = document.getElementById('occ-report-card');
+            if (!card) return;
+            const report = buildOccupationVerificationReport(c);
+            if (!report) {
+                card.classList.add('hidden');
+                return;
+            }
+            card.classList.remove('hidden');
+            const theme = report.level === 'high'
+                ? {
+                    card: 'rounded-2xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5 text-amber-950 transition',
+                    badge: 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500 text-white shrink-0',
+                    chip: 'text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white border border-amber-300 text-amber-900'
+                }
+                : report.level === 'medium'
+                    ? {
+                        card: 'rounded-2xl border border-blue-200 bg-blue-50/70 p-3.5 space-y-2.5 text-slate-800 transition',
+                        badge: 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-ntl-blue text-white shrink-0',
+                        chip: 'text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white border border-blue-200 text-ntl-blue'
+                    }
+                    : {
+                        card: 'rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5 text-emerald-950 transition',
+                        badge: 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white shrink-0',
+                        chip: 'text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white border border-emerald-200 text-emerald-800'
+                    };
+
+            card.className = theme.card;
+            const badgeEl = document.getElementById('occ-risk-badge');
+            if (badgeEl) {
+                badgeEl.textContent = report.badge;
+                badgeEl.className = theme.badge;
+            }
+            const titleEl = document.getElementById('occ-report-title');
+            if (titleEl) titleEl.textContent = report.title;
+            const descEl = document.getElementById('occ-report-desc');
+            if (descEl) descEl.textContent = report.desc;
+            const evEl = document.getElementById('occ-report-evidences');
+            if (evEl) {
+                evEl.innerHTML = report.evidences.map(ev => `<span class="${theme.chip}">• ${escapeHtml(ev)}</span>`).join('');
+            }
+        }
+
+        function copyOccReport() {
+            const c = getCurrentCase();
+            const r = buildOccupationVerificationReport(c);
+            if (!r) return;
+            const text = [
+                `[รายงานตรวจสอบอาชีพอัตโนมัติ]`,
+                `กลุ่มอาชีพ: ${r.title} (${r.badge})`,
+                `รายละเอียด: ${r.desc}`,
+                `หลักฐานที่ควรตรวจเพิ่ม: ${r.evidences.join(', ')}`
+            ].join('\n');
+            copyTextWithAutoClear(text, 'คัดลอกรายงานตรวจสอบอาชีพแล้ว (ล้างอัตโนมัติใน 60 วิ)');
+        }
+
+        function addOccReportToRemarks() {
+            const c = getCurrentCase();
+            const r = buildOccupationVerificationReport(c);
+            if (!r) return;
+            appendRemarkPreset(r.summaryLine);
+            showToast('เพิ่มรายงานตรวจสอบอาชีพลงหมายเหตุแล้ว');
         }
 
         function useCalculatedIncome() {
@@ -2613,6 +2899,10 @@
             }
             if (summaryOpts.ri && c.income.riEnable) {
                 lines.push(`RI คงเหลือสุทธิ: ${fmtNum(totals.ri)} บาท`);
+            }
+            if (summaryOpts.occ) {
+                const occReport = buildOccupationVerificationReport(c);
+                if (occReport && occReport.summaryLine) lines.push(occReport.summaryLine);
             }
             if (summaryOpts.docs) {
                 lines.push(docInfo.summaryLine);
