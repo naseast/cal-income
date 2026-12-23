@@ -2998,6 +2998,123 @@
                     lines.push(`รายได้รวมผู้กู้ + ผู้ค้ำ: ${fmtNum(totals.totalIncome)} บาท`);
                 }
             }
+            if (summaryOpts.ri && c.income.riEnable) {
+                lines.push(`RI คงเหลือสุทธิ: ${fmtNum(totals.ri)} บาท`);
+            }
+            if (summaryOpts.docs) {
+                lines.push(docInfo.isComplete ? 'เอกสารครบถ้วน' : `เอกสาร: ${docInfo.summaryLine}`);
+            }
+            if (summaryOpts.occ) {
+                const occReport = buildOccupationVerificationReport(c);
+                if (occReport && occReport.summaryLine) {
+                    lines.push(occReport.summaryLine);
+                }
+            }
+            remarks.forEach((r, idx) => lines.push(`${idx + 1}. ${r}`));
+            return maskSensitive(lines.join('\n'));
+        }
+
+        function calculateCaseTotals(c) {
+            const inc = c?.income || {};
+            // 1. Payslip (6 steps Excel) — หัก อื่นๆ (100%) ในขั้นที่ 1
+            const ps1 = (inc.psTotal || 0) - (inc.psBase || 0) - (inc.psBonus || 0) - (inc.psOther100 || 0);
+            const ps2 = ps1 / 2;
+            const ps3 = (inc.psNet || 0) - ps2;
+            const ps4 = ps3 - (inc.psBonus || 0);
+            const ps5 = (inc.psBonus || 0) / 12;
+            const ps6 = ps4 + ps5;
+            const psHas = (inc.psTotal > 0 || inc.psNet > 0 || inc.psBase > 0 || inc.psOther50 > 0 || inc.psOther100 > 0);
+            const psFinal = Math.max(0, ps6) + ((inc.psOther50 || 0) * 0.5);
+
+            // 2. Statement (6 Months + 5 steps Spike Excel)
+            const stArr = (Array.isArray(inc.stMonths) ? inc.stMonths : [0, 0, 0, 0, 0, 0]).map(v => parseFloat(v) || 0);
+            const stFilled = stArr.filter(v => v > 0);
+            const stCount = stFilled.length;
+            const stSum = stFilled.reduce((a, b) => a + b, 0);
+            const stPct = (inc.stPct > 0 ? inc.stPct : 100) / 100;
+            let stSpikeVal = 0;
+            let stNormalAvg = stCount > 0 ? stSum / stCount : 0;
+            let stDiff = 0;
+            let stAvg12 = 0;
+            let stBaseBeforePct = stNormalAvg;
+
+            if (inc.stHasSpike && stCount >= 2) {
+                stSpikeVal = Math.max(...stFilled);
+                const normalSum = stSum - stSpikeVal;
+                stNormalAvg = normalSum / (stCount - 1);
+                stDiff = Math.max(0, stSpikeVal - stNormalAvg);
+                stAvg12 = stDiff / 12;
+                stBaseBeforePct = stNormalAvg + stAvg12;
+            }
+            const stHas = stCount > 0 || (inc.stOther50 > 0) || (inc.stOther100 > 0);
+            const stFinal = (stBaseBeforePct * stPct) + ((inc.stOther50 || 0) * 0.5) + (inc.stOther100 || 0);
+
+            // 3. Estimate (สาขาคำนวณมาให้)
+            const estHas = (inc.estMain > 0);
+            const estFinal = Number(inc.estMain || 0);
+
+            let borrowerIncome = 0;
+            let borrowerSource = 'ยังไม่กรอก';
+            let sourceRefText = '';
+            const activeTab = c?.borrowerTab || borrowerTab || 'payslip';
+
+            if (activeTab === 'payslip' && psHas) {
+                borrowerIncome = psFinal;
+                borrowerSource = '1. สลิปเงินเดือน';
+                sourceRefText = '(อ้างอิงสลิปเงินเดือน)';
+            } else if (activeTab === 'stmt' && stHas) {
+                borrowerIncome = stFinal;
+                borrowerSource = '2. Statement';
+                sourceRefText = `(อ้างอิง STM ${stCount} เดือน)`;
+            } else if (activeTab === 'est' && estHas) {
+                borrowerIncome = estFinal;
+                borrowerSource = '3. ประเมินรายได้';
+                sourceRefText = '(อ้างอิงประเมินรายได้)';
+            } else if (psHas) {
+                borrowerIncome = psFinal;
+                borrowerSource = '1. สลิปเงินเดือน';
+                sourceRefText = '(อ้างอิงสลิปเงินเดือน)';
+            } else if (stHas) {
+                borrowerIncome = stFinal;
+                borrowerSource = '2. Statement';
+                sourceRefText = `(อ้างอิง STM ${stCount} เดือน)`;
+            } else if (estHas) {
+                borrowerIncome = estFinal;
+                borrowerSource = '3. ประเมินรายได้';
+                sourceRefText = '(อ้างอิงประเมินรายได้)';
+            }
+
+            // Guarantor
+            const gRaw = (inc.gMain || 0) + ((inc.gOther50 || 0) * 0.5) + (inc.gOther100 || 0);
+            const gFinal = inc.gEnable ? gRaw * (inc.gPct || 0.5) : 0;
+
+            const totalIncome = borrowerIncome + gFinal;
+            const ri = inc.riEnable ? (totalIncome - (inc.riExpense || 0) - (inc.riDebt || 0)) : 0;
+
+            return {
+                ps1, ps2, ps3, ps4, ps5, ps6, psFinal,
+                stCount, stSum, stSpikeVal, stNormalAvg, stDiff, stAvg12, stFinal,
+                estFinal,
+                borrowerIncome, borrowerSource, sourceRefText,
+                gRaw, gFinal,
+                totalIncome, ri
+            };
+        }
+
+        function updateSummaryUI(c) {
+            if (!c) return;
+            const ta = document.getElementById('summary-preview-textarea');
+            const notice = document.getElementById('manual-edit-notice');
+            const badge = document.getElementById('preview-mode-badge');
+            const isManual = typeof c.manualSummary === 'string';
+            if (ta) ta.value = isManual ? c.manualSummary : buildCaseSummaryText(c);
+            notice?.classList.toggle('hidden', !isManual);
+            if (badge) {
+                badge.textContent = isManual ? 'แก้ไขเอง' : 'อัตโนมัติ';
+                badge.className = isManual
+                    ? 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-300/40 text-amber-100 shrink-0'
+                    : 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/40 text-emerald-100 shrink-0';
+            }
         }
 
         function handleManualSummaryEdit() {
