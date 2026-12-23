@@ -2870,6 +2870,66 @@
             const emptyIdx = c.remarks.findIndex(r => !r || r.trim() === '');
             if (emptyIdx !== -1) c.remarks[emptyIdx] = text;
             else c.remarks.push(text);
+            c.manualSummary = null;
+            c.updatedAt = Date.now();
+            renderRemarksList(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+        }
+
+        function renderRemarksList(c) {
+            const container = document.getElementById('remarks-list-container');
+            if (!container || !c) return;
+            if (!Array.isArray(c.remarks) || c.remarks.length === 0) c.remarks = [''];
+            container.innerHTML = c.remarks.map((text, idx) => `
+                <div class="flex items-center gap-2">
+                    <span class="w-6 text-right text-xs font-bold text-ntl-blue shrink-0">${idx + 1}.</span>
+                    <input type="text" value="${escapeHtml(text)}" oninput="updateRemarkRow(${idx}, this.value)" autocomplete="off" placeholder="พิมพ์หมายเหตุข้อที่ ${idx + 1}..." class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm bg-white outline-none focus:border-ntl-blue">
+                    <button type="button" onclick="removeRemarkRow(${idx})" title="ลบข้อนี้" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0 transition">✕</button>
+                </div>
+            `).join('');
+        }
+
+        function addRemarkRow(initialText = '') {
+            const c = getCurrentCase();
+            if (!c) return;
+            if (!Array.isArray(c.remarks)) c.remarks = [];
+            c.remarks.push(initialText);
+            c.manualSummary = null;
+            c.updatedAt = Date.now();
+            renderRemarksList(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+        }
+
+        function updateRemarkRow(idx, val) {
+            const c = getCurrentCase();
+            if (!c) return;
+            if (!Array.isArray(c.remarks)) c.remarks = [];
+            c.remarks[idx] = val;
+            c.manualSummary = null;
+            c.updatedAt = Date.now();
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+        }
+
+        function removeRemarkRow(idx) {
+            const c = getCurrentCase();
+            if (!c) return;
+            c.remarks.splice(idx, 1);
+            if (c.remarks.length === 0) c.remarks = [''];
+            c.manualSummary = null;
+            c.updatedAt = Date.now();
+            renderRemarksList(c);
+            updateSummaryUI(c);
+            scheduleCloudSave(c);
+        }
+
+        function clearEmptyOrAllRemarks() {
+            const c = getCurrentCase();
+            if (!c) return;
+            c.remarks = [''];
+            c.manualSummary = null;
             c.updatedAt = Date.now();
             renderRemarksList(c);
             updateSummaryUI(c);
@@ -3590,6 +3650,7 @@
             }
 
             if (added > 0) {
+                c.manualSummary = null;
                 c.updatedAt = Date.now();
                 renderRemarksList(c);
                 updateSummaryUI(c);
