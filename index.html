@@ -1543,7 +1543,7 @@
             clearTimeout(cloudSaveTimer);
             cloudSaveTimer = setTimeout(() => {
                 flushPendingCloudSave();
-            }, 400);
+            }, 120);
         }
 
         // ==================== LOCAL AUTO-SAVE & BACKUP (JSON) ====================
@@ -1792,6 +1792,25 @@
             );
         }
 
+        // ดึงข้อมูลและรีเซ็ต Real-time ทันทีเมื่อสลับกลับมาที่แท็บ / ปลดล็อกจอมือถือ
+        document.addEventListener('visibilitychange', () => {
+            if (!authUser || isOfflineMode) return;
+            if (document.visibilityState === 'hidden') {
+                flushPendingCloudSave();
+            } else if (document.visibilityState === 'visible') {
+                manualCloudSync();
+            }
+        });
+        window.addEventListener('focus', () => {
+            if (authUser && !isOfflineMode) manualCloudSync();
+        });
+        window.addEventListener('online', () => {
+            if (authUser && !isOfflineMode) manualCloudSync();
+        });
+        window.addEventListener('pagehide', () => {
+            if (authUser && !isOfflineMode) flushPendingCloudSave();
+        });
+
         async function manualCloudSync() {
             if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT) return;
             try {
@@ -1805,46 +1824,47 @@
                 }
                 const { db, collection, getDocs } = window.FirebaseRT;
                 const snap = await getDocs(collection(db, 'users', authUser.uid, FIRESTORE_SUBCOLLECTION));
-                await applyRemoteSnapshot(snap.docs, true, pushedCount);
+                await applyRemoteSnapshot(snap.docs, false, pushedCount);
                 if (!unsubscribeSnapshot) startRealtimeCloudSync();
-                renderSyncDiagBox();
             } catch (err) {
                 setSyncBadge('ซิงก์ไม่สำเร็จ: ' + (err?.code || 'Error'), 'rose');
-                showToast('ซิงก์ข้อมูลไม่สำเร็จ: ' + (err?.message || 'Error'));
+                showToast('ซิงก์ข้อมูลไม่สำเร็จ: ' + (err?.code ? err.code + ' - ' : '') + (err?.message || 'Permission denied'));
             }
         }
 
         async function forcePushAllToCloud() {
-            if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT) return;
-            const targets = cases.filter(c => !c._isPlaceholder);
-            if (targets.length === 0) {
+            if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT) {
+                showToast('กรุณาล็อกอินก่อนดันข้อมูลขึ้น Cloud ครับ');
+                return;
+            }
+            const realCases = cases.filter(c => !c._isPlaceholder);
+            if (realCases.length === 0) {
                 showToast('ยังไม่มีเคสที่กรอกข้อมูลให้ดันขึ้น Cloud');
                 return;
             }
             let okCount = 0;
-            for (const c of targets) {
-                if (await saveCaseToCloud(c)) okCount++;
+            for (const c of realCases) {
+                const ok = await saveCaseToCloud(c);
+                if (ok) okCount++;
             }
-            renderSyncDiagBox();
-            showToast(`ดันเคสขึ้น Cloud สำเร็จ ${okCount}/${targets.length} เคส`);
-        }
-
-        function renderSyncDiagBox() {
-            const box = document.getElementById('sync-diag-box');
-            if (!box) return;
-            const realCount = cases.filter(c => !c._isPlaceholder).length;
-            box.innerHTML = `
-                <div><b>Version:</b> ${APP_VERSION}</div>
-                <div><b>UID:</b> ${authUser?.uid || '-'}</div>
-                <div><b>User:</b> ${escapeHtml(formatDisplayUsername(authUser?.email || '-'))}</div>
-                <div><b>Collection:</b> users/${escapeHtml(authUser?.uid || '-')}/${FIRESTORE_SUBCOLLECTION}</div>
-                <div><b>Local Cases:</b> ${realCount} | <b>Cloud Raw:</b> ${lastSyncStats.raw} | <b>อ่านได้:</b> ${lastSyncStats.readable}</div>
-                <div><b>ถอดรหัสไม่ได้:</b> ${lastSyncStats.failed} | <b>ข้าม:</b> ${lastSyncStats.skipped} | <b>ล่าสุด:</b> ${lastSyncStats.lastAt}</div>
-            `;
+            showToast(`อัปโหลดขึ้น Cloud แล้ว ${okCount}/${realCases.length} เคส`);
+            openSyncModal();
         }
 
         function openSyncModal() {
-            renderSyncDiagBox();
+            const box = document.getElementById('sync-diag-box');
+            if (box) {
+                const uid = authUser?.uid || '(โหมดออฟไลน์)';
+                const userDisplay = authUser?.email ? formatDisplayUsername(authUser.email) : '-';
+                box.innerHTML = `
+                    <div><b>เวอร์ชัน:</b> ${APP_VERSION}</div>
+                    <div><b>ห้องข้อมูล:</b> ${FIRESTORE_SUBCOLLECTION}</div>
+                    <div><b>ผู้ใช้:</b> ${escapeHtml(userDisplay)}</div>
+                    <div><b>UID:</b> ${escapeHtml(uid)}</div>
+                    <div><b>บน Cloud:</b> ${lastSyncStats.raw} เคส (อ่านได้ ${lastSyncStats.readable}, ถอดรหัสไม่ได้ ${lastSyncStats.failed})</div>
+                    <div><b>ซิงก์ล่าสุด:</b> ${escapeHtml(lastSyncStats.lastAt)}</div>
+                `;
+            }
             document.getElementById('sync-modal')?.classList.remove('hidden');
         }
 
@@ -1854,13 +1874,13 @@
 
         function copyCurrentAppUrl() {
             copyTextRaw(window.location.href);
-            showToast('คัดลอกลิงก์หน้านี้แล้ว นำไปเปิดในมือถือได้เลย');
+            showToast('คัดลอกลิงก์หน้านี้แล้ว ส่งเข้ามือถือเปิดผ่าน Chrome / Safari ได้เลย');
         }
 
-        // ==================== CASE MODEL & CRUD ====================
+        // ==================== CASE CRUD & NORMALIZATION ====================
         function makeEmptyCase() {
             return {
-                id: 'sum_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                id: 'case_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
                 date: todayISO(),
                 firstName: '',
                 lastName: '',
@@ -1888,6 +1908,7 @@
                 docsChecked: {},
                 remarks: [''],
                 manualSummary: null,
+                summaryOpts: { ...summaryOpts },
                 updatedAt: Date.now(),
                 income: {
                     psTotal: 0,
@@ -1916,59 +1937,54 @@
 
         function normalizeCase(raw) {
             const base = makeEmptyCase();
-            if (!raw || typeof raw !== 'object') return base;
-            const merged = { ...base, ...raw };
-            merged.income = { ...base.income, ...(raw.income || {}) };
+            const merged = { ...base, ...(raw || {}) };
+            merged.income = { ...base.income, ...(raw?.income || {}) };
             if (!Array.isArray(merged.income.stMonths) || merged.income.stMonths.length !== 6) {
                 merged.income.stMonths = [0, 0, 0, 0, 0, 0];
             }
-            if (!Array.isArray(merged.remarks) || merged.remarks.length === 0) {
-                merged.remarks = [''];
-            }
-            if (!merged.docsChecked || typeof merged.docsChecked !== 'object') {
-                merged.docsChecked = {};
-            }
+            if (!merged.docsChecked || typeof merged.docsChecked !== 'object') merged.docsChecked = {};
+            if (!Array.isArray(merged.remarks) || merged.remarks.length === 0) merged.remarks = [''];
+            if (!merged.summaryOpts || typeof merged.summaryOpts !== 'object') merged.summaryOpts = { ...summaryOpts };
+            else merged.summaryOpts = { ...summaryOpts, ...merged.summaryOpts };
             return merged;
         }
 
         function getCurrentCase() {
-            return cases.find(c => c.id === currentCaseId) || null;
+            return cases.find(c => c.id === currentCaseId) || cases[0] || null;
         }
 
         function getDisplayProduct(c) {
             if (!c) return 'Product 20 (ซื้อขาย)';
-            return c.product === 'อื่นๆ' ? (c.productCustom?.trim() || 'อื่นๆ') : (c.product || 'Product 20 (ซื้อขาย)');
+            return c.product === 'อื่นๆ' ? (c.productCustom || 'อื่นๆ') : (c.product || 'Product 20 (ซื้อขาย)');
         }
 
         function createNewCase() {
             const nc = makeEmptyCase();
             nc._isPlaceholder = false;
-            nc._cloudSynced = false;
             cases.unshift(nc);
             currentCaseId = nc.id;
-            clearLetterAttachments(false);
             saveCasesToLocalBackup();
             renderCaseList();
             loadCaseIntoUI(nc);
-            switchMobileTab('form');
+            if (mobileTab === 'list' || mobileTab === 'preview') switchMobileTab('form');
+            scheduleCloudSave(nc);
             showToast('สร้างเคสใหม่เรียบร้อยแล้ว');
         }
 
         function selectCase(id) {
-            const target = cases.find(c => c.id === id);
-            if (!target) return;
+            if (!cases.some(c => c.id === id)) return;
             currentCaseId = id;
             renderCaseList();
-            loadCaseIntoUI(target);
-            switchMobileTab('form');
+            loadCaseIntoUI(getCurrentCase());
+            if (mobileTab === 'list') switchMobileTab('form');
         }
 
         function openDeleteModal() {
-            const cur = getCurrentCase();
-            if (!cur) return;
-            const fullName = `${cur.firstName || ''} ${cur.lastName || ''}`.trim() || 'เคสนี้';
+            const c = getCurrentCase();
+            if (!c) return;
+            const fullName = `${c.firstName || ''} ${c.lastName || ''}`.trim() || 'เคสใหม่';
             const desc = document.getElementById('delete-modal-desc');
-            if (desc) desc.textContent = `ต้องการลบ "${fullName}" ใช่หรือไม่?`;
+            if (desc) desc.textContent = `ต้องการลบเคส "${fullName}" ใช่หรือไม่?`;
             document.getElementById('delete-modal')?.classList.remove('hidden');
         }
 
@@ -1982,9 +1998,9 @@
             if (!cur) return;
             const deletedId = cur.id;
             const wasPlaceholder = !!cur._isPlaceholder;
-            cases = cases.filter(c => c.id !== deletedId);
             deletedCaseIds.add(deletedId);
-            pendingCaseIds.delete(deletedId);
+            cases = cases.filter(c => c.id !== deletedId);
+            saveCasesToLocalBackup();
             if (!wasPlaceholder && authUser && !isOfflineMode) {
                 deleteCaseFromCloud(deletedId);
             }
@@ -1996,7 +2012,6 @@
             } else {
                 currentCaseId = cases[0].id;
             }
-            saveCasesToLocalBackup();
             renderCaseList();
             loadCaseIntoUI(getCurrentCase());
             showToast('ลบเคสเรียบร้อยแล้ว');
@@ -2005,7 +2020,7 @@
         function renderCaseList() {
             const container = document.getElementById('case-list-container');
             const mCount = document.getElementById('mtab-count');
-            if (mCount) mCount.textContent = String(cases.length);
+            if (mCount) mCount.textContent = String(cases.filter(c => !c._isPlaceholder).length);
             if (!container) return;
 
             const dateFilter = getVal('filter-date') || 'all';
@@ -2015,7 +2030,7 @@
             const filtered = cases.filter(c => {
                 if (dateFilter === 'today' && c.date !== today) return false;
                 if (search) {
-                    const hay = `${c.firstName || ''} ${c.lastName || ''} ${c.contractNo || ''} ${c.product || ''}`.toLowerCase();
+                    const hay = `${c.firstName || ''} ${c.lastName || ''} ${c.contractNo || ''} ${getDisplayProduct(c)}`.toLowerCase();
                     if (!hay.includes(search)) return false;
                 }
                 return true;
@@ -2106,6 +2121,10 @@
             setVal('ri-debt', inc.riDebt || '');
 
             switchBorrowerTab(c.borrowerTab || 'payslip', true);
+            if (c.summaryOpts && typeof c.summaryOpts === 'object') {
+                summaryOpts = { ...summaryOpts, ...c.summaryOpts };
+                updateSummaryOptButtons();
+            }
             renderDocChecklist(c);
             renderRemarkPresets(getDisplayProduct(c));
             renderRemarksList(c);
@@ -2872,8 +2891,14 @@
 
         function toggleSummaryOpt(key) {
             summaryOpts[key] = !summaryOpts[key];
+            const c = getCurrentCase();
+            if (c) {
+                c.summaryOpts = { ...summaryOpts };
+                c.updatedAt = Date.now();
+                scheduleCloudSave(c);
+            }
             updateSummaryOptButtons();
-            updateSummaryUI(getCurrentCase());
+            updateSummaryUI(c);
         }
 
         function buildCaseSummaryText(c) {
