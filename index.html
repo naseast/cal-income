@@ -91,7 +91,7 @@
                     <i data-lucide="file-text" class="w-8 h-8 text-white"></i>
                 </div>
                 <div class="inline-flex items-center gap-1.5 bg-white/15 border border-white/25 rounded-full px-3 py-0.5 text-[11px] font-medium mb-2">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span> โปรเจกต์แยกเฉพาะ • Quick Summary v1.1-RT
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-300"></span> โปรเจกต์แยกเฉพาะ • Quick Summary v1.4-RT
                 </div>
                 <h1 class="text-xl font-bold tracking-wide">ระบบสรุปเคสและคำนวณรายได้</h1>
                 <p class="text-xs text-blue-100 mt-1">สรุปส่งงานแบบกระชับ • คำนวณสูตร Excel • ซิงก์มือถือ Real-time</p>
@@ -139,7 +139,7 @@
 
                 <button type="button" onclick="enterOfflineMode()" class="w-full rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold py-2.5 text-xs transition flex items-center justify-center gap-2">
                     <i data-lucide="wifi-off" class="w-4 h-4"></i>
-                    <span>ใช้งานทันที (โหมดออฟไลน์ RAM Only ไม่ต้องล็อกอิน)</span>
+                    <span>ใช้งานทันที (โหมดออฟไลน์ บันทึกในเครื่องอัตโนมัติ)</span>
                 </button>
             </div>
         </div>
@@ -157,7 +157,7 @@
                     <div>
                         <div class="flex items-center gap-1.5">
                             <h1 class="text-sm sm:text-base font-bold leading-tight">ระบบสรุปเคสและคำนวณรายได้</h1>
-                            <span class="text-[10px] font-semibold bg-white/15 border border-white/25 px-1.5 py-0.5 rounded-md">v1.1-RT</span>
+                            <span class="text-[10px] font-semibold bg-white/15 border border-white/25 px-1.5 py-0.5 rounded-md">v1.4-RT</span>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                             <span id="autolock-badge" class="inline-flex items-center gap-1 text-[10px] bg-amber-500/25 border border-amber-300/40 text-amber-100 px-2 py-0.5 rounded-full font-mono">
@@ -350,11 +350,7 @@
                             <label class="block text-xs font-semibold text-slate-700">อายุงาน <span class="text-[10px] text-amber-700 font-normal">&lt; 6 เดือน = ตรวจอาชีพ</span></label>
                             <div class="grid grid-cols-2 gap-2">
                                 <div class="relative">
-                                    <input id="case-workYears" type="number" min="0" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-9 py-2 text-sm focus:border-ntl-blue outline-none">
-                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">ปี</span>
-                                </div>
-                                <div class="relative">
-                                    <input id="case-workMonths" type="number" min="0" max="11" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-11 py-2 text-sm focus:border-ntl-blue outline-none">
+                                    <input id="case-workMonths" type="number" min="0" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-11 py-2 text-sm focus:border-ntl-blue outline-none">
                                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">เดือน</span>
                                 </div>
                             </div>
@@ -367,7 +363,7 @@
                                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">ปี</span>
                                 </div>
                                 <div class="relative">
-                                    <input id="case-homeMonths" type="number" min="0" max="11" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-11 py-2 text-sm focus:border-ntl-blue outline-none">
+                                    <input id="case-homeMonths" type="number" min="0" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-11 py-2 text-sm focus:border-ntl-blue outline-none">
                                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">เดือน</span>
                                 </div>
                             </div>
@@ -386,13 +382,13 @@
                         <p id="occ-report-title" class="text-xs font-bold leading-snug"></p>
                         <p id="occ-report-desc" class="text-[11px] leading-relaxed"></p>
                         <div id="occ-report-evidences" class="flex flex-wrap gap-1.5"></div>
-                        <!-- ช่องติ๊กยืนยันการตรวจสอบแล้ว -->
+                        <!-- ช่องติ๊กยืนยันการตรวจสอบแล้ว (แสดงเฉพาะหัวข้อที่ต้องตรวจ) -->
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-black/10">
-                            <label class="cursor-pointer flex items-center gap-2 rounded-xl border bg-white/90 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-white">
+                            <label id="wrap-occVerified" class="cursor-pointer flex items-center gap-2 rounded-xl border bg-white/90 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-white">
                                 <input id="case-occVerified" type="checkbox" onchange="handleCoreChange()" class="w-4 h-4 accent-emerald-600 rounded shrink-0">
                                 <span>ตรวจสอบอาชีพแล้ว</span>
                             </label>
-                            <label class="cursor-pointer flex items-center gap-2 rounded-xl border bg-white/90 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-white">
+                            <label id="wrap-homeVerified" class="cursor-pointer flex items-center gap-2 rounded-xl border bg-white/90 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-white">
                                 <input id="case-homeVerified" type="checkbox" onchange="handleCoreChange()" class="w-4 h-4 accent-emerald-600 rounded shrink-0">
                                 <span>ตรวจสอบที่พักแล้ว</span>
                             </label>
@@ -983,7 +979,7 @@
                     <ol class="list-decimal ml-4 mt-1 space-y-0.5">
                         <li>เปิดเว็บผ่าน Chrome / Safari โดยตรง (เลี่ยงเปิดในแชท LINE/Messenger)</li>
                         <li>ล็อกอินด้วยชื่อผู้ใช้ (Username) และรหัสผ่านเดียวกัน เช็กค่า <b>UID</b> ต้องตรงกัน</li>
-                        <li>เวอร์ชันทั้ง 2 เครื่องต้องเป็น <b>v1.1-RT</b></li>
+                        <li>เวอร์ชันทั้ง 2 เครื่องต้องเป็น <b>v1.4-RT</b></li>
                     </ol>
                 </div>
                 <div class="flex gap-2">
@@ -1002,8 +998,9 @@
 
     <script>
         // ==================== CONSTANTS & PRESETS ====================
-        const APP_VERSION = 'v1.1-RT';
+        const APP_VERSION = 'v1.4-RT';
         const FIRESTORE_SUBCOLLECTION = 'summary_cases'; // แยกจากโปรเจกต์เดิม ('cases') เพื่อไม่ชนกัน
+        const DEVICE_ID = 'dev_' + Math.random().toString(36).slice(2, 10);
 
         const REMARK_PRESETS = {
             common: [
@@ -1087,7 +1084,7 @@
         };
 
         // ==================== RAM-ONLY APPLICATION STATE ====================
-        const LOCAL_BACKUP_KEY = 'ntl_quick_summary_cases_v1';
+        const LOCAL_BACKUP_KEY_PREFIX = 'ntl_quick_summary_cases_v1_';
         let cases = [];
         let currentCaseId = null;
         let authMode = 'login';
@@ -1097,6 +1094,8 @@
         let mobileTab = 'form';
         let borrowerTab = 'payslip';
         let cloudSaveTimer = null;
+        let lastLocalEditAt = 0;
+        let lastManualSyncAt = 0;
         const pendingCaseIds = new Set();
         const deletedCaseIds = new Set();
         let unsubscribeSnapshot = null;
@@ -1182,22 +1181,45 @@
         function copyTextRaw(text) {
             const ta = document.createElement('textarea');
             ta.value = String(text ?? '');
+            ta.setAttribute('readonly', '');
             ta.style.position = 'fixed';
+            ta.style.top = '-9999px';
             ta.style.left = '-9999px';
+            ta.style.opacity = '0';
             document.body.appendChild(ta);
+            ta.focus();
             ta.select();
-            try { document.execCommand('copy'); } catch (e) {}
+            try {
+                document.execCommand('copy');
+            } catch (e) {
+                console.warn('Clipboard copy failed:', e);
+            }
             document.body.removeChild(ta);
         }
 
         function copyTextWithAutoClear(text, successMsg) {
             const safeText = maskSensitive(text || '');
             copyTextRaw(safeText);
-            showToast(successMsg || 'คัดลอกแล้ว');
+            showToast(successMsg || 'คัดลอกเรียบร้อยแล้ว');
             clearTimeout(clipboardClearTimer);
             clipboardClearTimer = setTimeout(() => {
                 copyTextRaw('');
             }, 60000);
+        }
+
+        function checkCompanyExternal(type) {
+            const name = getVal('case-company').trim();
+            if (!name) return showToast('กรุณากรอกชื่อบริษัทก่อนกดเช็กครับ');
+            copyTextWithAutoClear(name, 'คัดลอกชื่อบริษัทแล้ว');
+            if (type === 'dbd') {
+                window.open('https://datawarehouse.dbd.go.th/', '_blank');
+                showToast('คัดลอกชื่อบริษัทแล้ว กด Ctrl+V วางในช่องค้นหา DBD ได้เลย');
+            } else if (type === 'dataforthai') {
+                const cleaned = name.replace(/บริษัท|ห้างหุ้นส่วนจำกัด|หจก\.?|จำกัด|\(มหาชน\)/g, '').trim();
+                window.open(`https://www.dataforthai.com/search?q=${encodeURIComponent(cleaned)}`, '_blank');
+            } else {
+                window.open(`https://www.google.com/search?q=${encodeURIComponent(name)}`, '_blank');
+            }
         }
 
         // ==================== MOBILE TAB SWITCHER ====================
@@ -1493,6 +1515,9 @@
                 cryptoKey = await deriveCryptoKey(password, authUser.uid);
                 cases = [];
                 currentCaseId = null;
+                pendingCaseIds.clear();
+                deletedCaseIds.clear();
+                loadCasesFromLocalBackup();
 
                 enterMainApp();
                 startRealtimeCloudSync();
@@ -1522,6 +1547,10 @@
             isOfflineMode = true;
             authUser = null;
             cryptoKey = null;
+            cases = [];
+            currentCaseId = null;
+            pendingCaseIds.clear();
+            deletedCaseIds.clear();
             loadCasesFromLocalBackup();
             enterMainApp();
             setSyncBadge('บันทึกในเครื่องอัตโนมัติ', 'emerald');
@@ -1548,7 +1577,7 @@
                 diagBtn?.classList.add('inline-flex');
                 setSyncBadge('กำลังเชื่อมต่อ Real-time...', 'amber');
             } else {
-                if (userLabel) userLabel.textContent = '| โหมดออฟไลน์ (RAM Only)';
+                if (userLabel) userLabel.textContent = '| โหมดออฟไลน์ (บันทึกในเครื่อง)';
                 syncBtn?.classList.add('hidden');
                 diagBtn?.classList.add('hidden');
             }
@@ -1574,7 +1603,7 @@
                 return { text: 'ร่างใหม่', cls: 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0' };
             }
             if (isOfflineMode || !authUser) {
-                return { text: 'RAM', cls: 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0' };
+                return { text: 'ในเครื่อง', cls: 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 shrink-0' };
             }
             if (c._cloudSynced) {
                 return { text: 'Cloud ✓', cls: 'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0' };
@@ -1596,6 +1625,9 @@
         function scheduleCloudSave(c) {
             if (!c) return;
             c._isPlaceholder = false;
+            c.rev = (Number(c.rev) || 0) + 1;
+            c.updatedByDevice = DEVICE_ID;
+            lastLocalEditAt = Date.now();
             saveCasesToLocalBackup();
             if (!authUser || isOfflineMode) return;
             c._cloudSynced = false;
@@ -1608,9 +1640,17 @@
             }, 120);
         }
 
-        // ==================== LOCAL AUTO-SAVE & BACKUP (JSON) ====================
+        // ==================== LOCAL AUTO-SAVE & BACKUP (JSON — แยกตาม UID 100%) ====================
+        function getLocalBackupKey() {
+            if (authUser && authUser.uid && !isOfflineMode) {
+                return LOCAL_BACKUP_KEY_PREFIX + 'uid_' + authUser.uid;
+            }
+            return LOCAL_BACKUP_KEY_PREFIX + 'offline';
+        }
+
         function saveCasesToLocalBackup() {
             try {
+                const key = getLocalBackupKey();
                 const payload = cases
                     .filter(c => !c._isPlaceholder)
                     .map(c => {
@@ -1618,8 +1658,9 @@
                         delete clean._isPlaceholder;
                         return clean;
                     });
-                localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify({
+                localStorage.setItem(key, JSON.stringify({
                     version: APP_VERSION,
+                    uid: authUser?.uid || 'offline',
                     savedAt: Date.now(),
                     cases: payload
                 }));
@@ -1630,7 +1671,8 @@
 
         function loadCasesFromLocalBackup() {
             try {
-                const raw = localStorage.getItem(LOCAL_BACKUP_KEY);
+                const key = getLocalBackupKey();
+                const raw = localStorage.getItem(key);
                 if (!raw) return;
                 const parsed = JSON.parse(raw);
                 const list = Array.isArray(parsed?.cases) ? parsed.cases : (Array.isArray(parsed) ? parsed : []);
@@ -1725,6 +1767,7 @@
         async function saveCaseToCloud(c) {
             if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT || !c) return false;
             const savingUpdatedAt = toMillis(c.updatedAt) || Date.now();
+            const savingRev = Number(c.rev) || 0;
             try {
                 const { db, doc, setDoc } = window.FirebaseRT;
                 const cleanObj = { ...c };
@@ -1740,7 +1783,7 @@
                     updatedAt: savingUpdatedAt,
                     v: 2
                 });
-                if (toMillis(c.updatedAt) <= savingUpdatedAt) {
+                if ((Number(c.rev) || 0) <= savingRev && toMillis(c.updatedAt) <= savingUpdatedAt) {
                     c._cloudSynced = true;
                     updateCaseSyncBadge(c);
                 }
@@ -1794,13 +1837,31 @@
                 const remoteMap = new Map(remoteCases.map(rc => [rc.id, rc]));
                 const merged = [];
                 let currentWasUpdatedRemotely = false;
+                let receivedFromOtherDevice = false;
 
                 for (const rc of remoteCases) {
                     const local = cases.find(x => x.id === rc.id);
-                    if (local && toMillis(local.updatedAt) > toMillis(rc.updatedAt)) {
+                    const localRev = Number(local?.rev) || 0;
+                    const remoteRev = Number(rc.rev) || 0;
+                    const localTs = toMillis(local?.updatedAt);
+                    const remoteTs = toMillis(rc.updatedAt);
+                    const localHasUnsyncedEdits = !!(local && (pendingCaseIds.has(rc.id) || local._cloudSynced === false));
+
+                    const keepLocal = local && (
+                        localHasUnsyncedEdits
+                        || localRev > remoteRev
+                        || (localRev === remoteRev && localTs > remoteTs)
+                    );
+
+                    if (keepLocal) {
                         merged.push(local);
                     } else {
-                        if (rc.id === currentCaseId && (!local || toMillis(rc.updatedAt) > toMillis(local.updatedAt))) {
+                        const isNewer = !local
+                            || remoteRev > localRev
+                            || (remoteRev === localRev && remoteTs > localTs);
+                        const fromOther = !!rc.updatedByDevice && rc.updatedByDevice !== DEVICE_ID;
+                        if (isNewer && fromOther) receivedFromOtherDevice = true;
+                        if (rc.id === currentCaseId && isNewer) {
                             currentWasUpdatedRemotely = true;
                         }
                         merged.push(rc);
@@ -1821,10 +1882,39 @@
                     currentWasUpdatedRemotely = true;
                 }
                 renderCaseList();
+
                 const activeEl = document.activeElement;
-                const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
-                if (hadOnlyPlaceholder || (currentWasUpdatedRemotely && !isTyping)) {
-                    loadCaseIntoUI(getCurrentCase());
+                const isActivelyTypingNow = activeEl
+                    && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')
+                    && (Date.now() - lastLocalEditAt < 1200);
+
+                if (hadOnlyPlaceholder || (currentWasUpdatedRemotely && (!isActivelyTypingNow || receivedFromOtherDevice))) {
+                    const cur = getCurrentCase();
+                    if (receivedFromOtherDevice && isActivelyTypingNow) {
+                        // กำลังพิมพ์อยู่แต่มีอัปเดตจากอีกเครื่อง: ซิงก์ปุ่มตัวเลือกและอัปเดตกล่องสรุปทันทีโดยไม่ขัดการพิมพ์ในช่องเดิม
+                        if (cur?.summaryOpts && typeof cur.summaryOpts === 'object') {
+                            summaryOpts = { ...summaryOpts, ...cur.summaryOpts };
+                            updateSummaryOptButtons();
+                        }
+                        updateSummaryUI(cur);
+                    } else {
+                        loadCaseIntoUI(cur);
+                    }
+                }
+                if (receivedFromOtherDevice) {
+                    showToast('อัปเดตข้อมูลสดจากอีกเครื่องแล้ว ✓');
+                }
+            } else if (rawCount === 0 && !cases.some(c => c._cloudSynced === false && !c._isPlaceholder)) {
+                // กรณีลบเคสทั้งหมดจากอีกเครื่อง ให้ล้างเคสที่เคยซิงก์แล้วออกให้ตรงกัน
+                const hadSynced = cases.some(c => c._cloudSynced && !c._isPlaceholder);
+                if (hadSynced) {
+                    const fresh = makeEmptyCase();
+                    fresh._isPlaceholder = true;
+                    cases = [fresh];
+                    currentCaseId = fresh.id;
+                    saveCasesToLocalBackup();
+                    renderCaseList();
+                    loadCaseIntoUI(fresh);
                 }
             }
 
@@ -1860,21 +1950,24 @@
             if (document.visibilityState === 'hidden') {
                 flushPendingCloudSave();
             } else if (document.visibilityState === 'visible') {
-                manualCloudSync();
+                manualCloudSync(true);
             }
         });
         window.addEventListener('focus', () => {
-            if (authUser && !isOfflineMode) manualCloudSync();
+            if (authUser && !isOfflineMode) manualCloudSync(true);
         });
         window.addEventListener('online', () => {
-            if (authUser && !isOfflineMode) manualCloudSync();
+            if (authUser && !isOfflineMode) manualCloudSync(true);
         });
         window.addEventListener('pagehide', () => {
             if (authUser && !isOfflineMode) flushPendingCloudSave();
         });
 
-        async function manualCloudSync() {
+        async function manualCloudSync(isAuto = false) {
             if (!authUser || isOfflineMode || !cryptoKey || !window.FirebaseRT) return;
+            const now = Date.now();
+            if (isAuto && (now - lastManualSyncAt < 2000)) return;
+            lastManualSyncAt = now;
             try {
                 setSyncBadge('กำลังซิงก์ Cloud...', 'amber');
                 await flushPendingCloudSave();
@@ -1886,11 +1979,13 @@
                 }
                 const { db, collection, getDocs } = window.FirebaseRT;
                 const snap = await getDocs(collection(db, 'users', authUser.uid, FIRESTORE_SUBCOLLECTION));
-                await applyRemoteSnapshot(snap.docs, false, pushedCount);
+                await applyRemoteSnapshot(snap.docs, !isAuto, pushedCount);
                 if (!unsubscribeSnapshot) startRealtimeCloudSync();
             } catch (err) {
                 setSyncBadge('ซิงก์ไม่สำเร็จ: ' + (err?.code || 'Error'), 'rose');
-                showToast('ซิงก์ข้อมูลไม่สำเร็จ: ' + (err?.code ? err.code + ' - ' : '') + (err?.message || 'Permission denied'));
+                if (!isAuto) {
+                    showToast('ซิงก์ข้อมูลไม่สำเร็จ: ' + (err?.code ? err.code + ' - ' : '') + (err?.message || 'Permission denied'));
+                }
             }
         }
 
@@ -1943,6 +2038,7 @@
         function makeEmptyCase() {
             return {
                 id: 'case_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                rev: 0,
                 date: todayISO(),
                 firstName: '',
                 lastName: '',
@@ -2030,6 +2126,7 @@
             nc._isPlaceholder = false;
             cases.unshift(nc);
             currentCaseId = nc.id;
+            setVal('filter-search', '');
             saveCasesToLocalBackup();
             renderCaseList();
             loadCaseIntoUI(nc);
@@ -2460,6 +2557,9 @@
             if (homeNeedCheck) {
                 descParts.push(`อายุที่พัก ${formatYM(homeTotalMonths)} (< 1 ปี) → ต้องตรวจสอบที่พัก`);
             }
+            if (!occNeedCheck && homeNeedCheck) {
+                baseTitle = 'ตรวจสอบที่พัก (อายุที่พักน้อยกว่า 1 ปี)';
+            }
 
             // สรุปอัตโนมัติในหมายเหตุตามสถานะการติ๊ก
             const missingChecks = [];
@@ -2492,7 +2592,9 @@
                 title: baseTitle,
                 desc: descParts.join(' • '),
                 evidences,
-                summaryLine
+                summaryLine,
+                occNeedCheck,
+                homeNeedCheck
             };
         }
 
@@ -2505,6 +2607,8 @@
                 return;
             }
             card.classList.remove('hidden');
+            document.getElementById('wrap-occVerified')?.classList.toggle('hidden', !report.occNeedCheck);
+            document.getElementById('wrap-homeVerified')?.classList.toggle('hidden', !report.homeNeedCheck);
             const theme = report.level === 'high'
                 ? {
                     card: 'rounded-2xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5 text-amber-950 transition',
@@ -2543,13 +2647,13 @@
             const c = getCurrentCase();
             const r = buildOccupationVerificationReport(c);
             if (!r) return;
-            const text = [
-                `[รายงานตรวจสอบอาชีพอัตโนมัติ]`,
-                `กลุ่มอาชีพ: ${r.title} (${r.badge})`,
-                `รายละเอียด: ${r.desc}`,
-                `หลักฐานที่ควรตรวจเพิ่ม: ${r.evidences.join(', ')}`
-            ].join('\n');
-            copyTextWithAutoClear(text, 'คัดลอกรายงานตรวจสอบอาชีพแล้ว (ล้างอัตโนมัติใน 60 วิ)');
+            const lines = [
+                `[รายงานตรวจสอบอาชีพ / ที่พัก]`,
+                `หัวข้อ: ${r.title} (${r.badge})`,
+                r.desc ? `รายละเอียด: ${r.desc}` : null,
+                r.evidences.length > 0 ? `หลักฐานที่ควรตรวจเพิ่ม: ${r.evidences.join(', ')}` : null
+            ].filter(Boolean);
+            copyTextWithAutoClear(lines.join('\n'), 'คัดลอกรายงานตรวจสอบแล้ว (ล้างอัตโนมัติใน 60 วิ)');
         }
 
         function addOccReportToRemarks() {
@@ -2636,17 +2740,17 @@
             if (c.matchOverride === 'match') {
                 return {
                     tone: 'emerald',
-                    bannerText: `บังคับ: ตรงกับที่คำนวณ${ref ? ' ' + ref : ''}`,
+                    bannerText: `บังคับ: ตรงกับที่คำนวณ${ref ? ' • ' + ref : ''}`,
                     shortLabel: `ตรงกับที่คำนวณ`,
-                    summaryParen: ref ? `ตรงกับที่คำนวณ ${ref}` : 'ตรงกับที่คำนวณ'
+                    summaryParen: ref ? `ตรงกับที่คำนวณ • ${ref}` : 'ตรงกับที่คำนวณ'
                 };
             }
             if (c.matchOverride === 'mismatch') {
                 return {
                     tone: 'rose',
-                    bannerText: `บังคับ: ไม่ตรงกับที่คำนวณ${calcInc > 0 ? ' คำนวณได้ ' + fmtNum(calcInc) + ' บาท' : ''}${ref ? ' ' + ref : ''}`,
+                    bannerText: `บังคับ: ไม่ตรงกับที่คำนวณ${calcInc > 0 ? ' คำนวณได้ ' + fmtNum(calcInc) + ' บาท' : ''}${ref ? ' • ' + ref : ''}`,
                     shortLabel: `ไม่ตรงกับที่คำนวณ`,
-                    summaryParen: `ไม่ตรงกับที่คำนวณ${calcInc > 0 ? ' คำนวณได้ ' + fmtNum(calcInc) + ' บาท' : ''}${ref ? ' ' + ref : ''}`
+                    summaryParen: `ไม่ตรงกับที่คำนวณ${calcInc > 0 ? ' คำนวณได้ ' + fmtNum(calcInc) + ' บาท' : ''}${ref ? ' • ' + ref : ''}`
                 };
             }
             if (appInc > 0 && calcInc <= 0) {
@@ -2677,16 +2781,16 @@
             if (diff <= tol) {
                 return {
                     tone: 'emerald',
-                    bannerText: `ตรงกับที่คำนวณ ${ref}`.trim(),
+                    bannerText: ref ? `ตรงกับที่คำนวณ • ${ref}` : 'ตรงกับที่คำนวณ',
                     shortLabel: `ตรงกับที่คำนวณ (${fmtNum(appInc)} บ.)`,
-                    summaryParen: `ตรงกับที่คำนวณ ${ref}`.trim()
+                    summaryParen: ref ? `ตรงกับที่คำนวณ • ${ref}` : 'ตรงกับที่คำนวณ'
                 };
             }
             return {
                 tone: 'rose',
-                bannerText: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท ${ref}`.trim(),
+                bannerText: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท${ref ? ' • ' + ref : ''}`,
                 shortLabel: `ไม่ตรง (คำนวณได้ ${fmtNum(calcInc)} บ.)`,
-                summaryParen: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท ${ref}`.trim()
+                summaryParen: `ไม่ตรงกับที่คำนวณ คำนวณได้ ${fmtNum(calcInc)} บาท${ref ? ' • ' + ref : ''}`
             };
         }
 
@@ -2769,6 +2873,7 @@
             if (mbName) mbName.textContent = `${c.firstName || ''} ${c.lastName || ''}`.trim() || 'เคสใหม่';
             if (mbStatus) mbStatus.textContent = match.shortLabel;
 
+            renderOccupationReport(c);
             updateSummaryUI(c);
         }
 
@@ -2936,61 +3041,6 @@
             scheduleCloudSave(c);
         }
 
-        function renderRemarksList(c) {
-            const container = document.getElementById('remarks-list-container');
-            if (!container || !c) return;
-            if (!Array.isArray(c.remarks) || c.remarks.length === 0) c.remarks = [''];
-            container.innerHTML = c.remarks.map((text, idx) => `
-                <div class="flex items-center gap-2">
-                    <span class="w-6 text-right text-xs font-bold text-ntl-blue shrink-0">${idx + 1}.</span>
-                    <input type="text" value="${escapeHtml(text)}" oninput="updateRemarkRow(${idx}, this.value)" autocomplete="off" placeholder="พิมพ์หมายเหตุข้อที่ ${idx + 1}..." class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:text-sm bg-white outline-none focus:border-ntl-blue">
-                    <button type="button" onclick="removeRemarkRow(${idx})" title="ลบข้อนี้" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0 transition">✕</button>
-                </div>
-            `).join('');
-        }
-
-        function addRemarkRow(initialText = '') {
-            const c = getCurrentCase();
-            if (!c) return;
-            if (!Array.isArray(c.remarks)) c.remarks = [];
-            c.remarks.push(initialText);
-            c.updatedAt = Date.now();
-            renderRemarksList(c);
-            updateSummaryUI(c);
-            scheduleCloudSave(c);
-        }
-
-        function updateRemarkRow(idx, val) {
-            const c = getCurrentCase();
-            if (!c) return;
-            if (!Array.isArray(c.remarks)) c.remarks = [];
-            c.remarks[idx] = val;
-            c.updatedAt = Date.now();
-            updateSummaryUI(c);
-            scheduleCloudSave(c);
-        }
-
-        function removeRemarkRow(idx) {
-            const c = getCurrentCase();
-            if (!c) return;
-            c.remarks.splice(idx, 1);
-            if (c.remarks.length === 0) c.remarks = [''];
-            c.updatedAt = Date.now();
-            renderRemarksList(c);
-            updateSummaryUI(c);
-            scheduleCloudSave(c);
-        }
-
-        function clearEmptyOrAllRemarks() {
-            const c = getCurrentCase();
-            if (!c) return;
-            c.remarks = [''];
-            c.updatedAt = Date.now();
-            renderRemarksList(c);
-            updateSummaryUI(c);
-            scheduleCloudSave(c);
-        }
-
         // ==================== SUMMARY BUILDER ====================
         function updateSummaryOptButtons() {
             Object.keys(SUMMARY_OPT_LABELS).forEach(key => {
@@ -3009,6 +3059,7 @@
             const c = getCurrentCase();
             if (c) {
                 c.summaryOpts = { ...summaryOpts };
+                c.manualSummary = null;
                 c.updatedAt = Date.now();
                 scheduleCloudSave(c);
             }
@@ -3054,8 +3105,10 @@
                 if (gEmpDisplay || gPos) {
                     lines.push(`สถานภาพการทำงาน (${gLabel}): ${gEmpDisplay || '-'}${gPos ? ` ตำแหน่ง: ${gPos}` : ''}`);
                 }
-                if (totals.totalIncome > 0) {
-                    lines.push(`รายได้รวมผู้กู้ + ผู้ค้ำ: ${fmtNum(totals.totalIncome)} บาท`);
+                const effectiveBorrower = totals.borrowerIncome > 0 ? totals.borrowerIncome : Number(c.appIncome || 0);
+                const combinedTotal = effectiveBorrower + totals.gFinal;
+                if (combinedTotal > 0) {
+                    lines.push(`รายได้รวมผู้กู้ + ผู้ค้ำ: ${fmtNum(combinedTotal)} บาท`);
                 }
             }
             if (summaryOpts.ri && c.income.riEnable) {
@@ -3121,27 +3174,27 @@
             if (activeTab === 'payslip' && psHas) {
                 borrowerIncome = psFinal;
                 borrowerSource = '1. สลิปเงินเดือน';
-                sourceRefText = '(อ้างอิงสลิปเงินเดือน)';
+                sourceRefText = 'อ้างอิงสลิปเงินเดือน';
             } else if (activeTab === 'stmt' && stHas) {
                 borrowerIncome = stFinal;
                 borrowerSource = '2. Statement';
-                sourceRefText = `(อ้างอิง STM ${stCount} เดือน)`;
+                sourceRefText = `อ้างอิง STM ${stCount} เดือน`;
             } else if (activeTab === 'est' && estHas) {
                 borrowerIncome = estFinal;
                 borrowerSource = '3. ประเมินรายได้';
-                sourceRefText = '(อ้างอิงประเมินรายได้)';
+                sourceRefText = 'อ้างอิงประเมินรายได้';
             } else if (psHas) {
                 borrowerIncome = psFinal;
                 borrowerSource = '1. สลิปเงินเดือน';
-                sourceRefText = '(อ้างอิงสลิปเงินเดือน)';
+                sourceRefText = 'อ้างอิงสลิปเงินเดือน';
             } else if (stHas) {
                 borrowerIncome = stFinal;
                 borrowerSource = '2. Statement';
-                sourceRefText = `(อ้างอิง STM ${stCount} เดือน)`;
+                sourceRefText = `อ้างอิง STM ${stCount} เดือน`;
             } else if (estHas) {
                 borrowerIncome = estFinal;
                 borrowerSource = '3. ประเมินรายได้';
-                sourceRefText = '(อ้างอิงประเมินรายได้)';
+                sourceRefText = 'อ้างอิงประเมินรายได้';
             }
 
             // Guarantor
@@ -3182,6 +3235,8 @@
             if (!c) return;
             c.manualSummary = getVal('summary-preview-textarea');
             c.updatedAt = Date.now();
+            c.updatedByDevice = DEVICE_ID;
+            lastLocalEditAt = Date.now();
             document.getElementById('manual-edit-notice')?.classList.remove('hidden');
             const badge = document.getElementById('preview-mode-badge');
             if (badge) {
