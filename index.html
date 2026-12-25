@@ -350,6 +350,10 @@
                             <label class="block text-xs font-semibold text-slate-700">อายุงาน <span class="text-[10px] text-amber-700 font-normal">&lt; 6 เดือน = ตรวจอาชีพ</span></label>
                             <div class="grid grid-cols-2 gap-2">
                                 <div class="relative">
+                                    <input id="case-workYears" type="number" min="0" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-9 py-2 text-sm focus:border-ntl-blue outline-none">
+                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">ปี</span>
+                                </div>
+                                <div class="relative">
                                     <input id="case-workMonths" type="number" min="0" oninput="handleCoreChange()" placeholder="0" class="w-full rounded-xl border border-slate-300 pl-3 pr-11 py-2 text-sm focus:border-ntl-blue outline-none">
                                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">เดือน</span>
                                 </div>
@@ -2712,8 +2716,8 @@
             if (appInc <= 0 && calcInc > 0) {
                 return {
                     tone: 'slate',
-                    bannerText: `คำนวณได้ ${fmtNum(calcInc)} บาท • คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท • รอเทียบใบแอปผู้ค้ำ`,
-                    summaryLine: `ผู้ค้ำ — รายได้หลัก: ${fmtNum(calcInc)} บาท (คำนวณได้ ${fmtNum(calcInc)} บาท คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท)`
+                    bannerText: `ไม่ได้กรอกในใบแอปผู้ค้ำ • คำนวณได้ ${fmtNum(calcInc)} บาท (คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท)`,
+                    summaryLine: `ผู้ค้ำ — รายได้หลัก: ไม่ได้กรอก (คำนวณได้ ${fmtNum(calcInc)} บาท คิด ${gPctLabel}% = ${fmtNum(gFinal)} บาท)`
                 };
             }
             const diff = Math.abs(appInc - calcInc);
@@ -2764,9 +2768,9 @@
             if (appInc <= 0 && calcInc > 0) {
                 return {
                     tone: 'slate',
-                    bannerText: `${ref} • รอเทียบยอดใบแอป`,
-                    shortLabel: `Excel ${fmtNum(calcInc)} บ.`,
-                    summaryParen: `${ref} • รอเทียบยอดใบแอป`
+                    bannerText: `ไม่ได้กรอกในใบแอป • คำนวณได้ ${fmtNum(calcInc)} บาท${ref ? ' • ' + ref : ''}`,
+                    shortLabel: `ไม่ได้กรอกใบแอป • คำนวณ ${fmtNum(calcInc)} บ.`,
+                    summaryParen: `คำนวณได้ ${fmtNum(calcInc)} บาท${ref ? ' • ' + ref : ''}`
                 };
             }
             if (appInc <= 0 && calcInc <= 0) {
@@ -3089,6 +3093,8 @@
             if (summaryOpts.company && c.company) lines.push(`บริษัท: ${c.company}`);
             if (c.appIncome <= 0 && totals.borrowerIncome <= 0) {
                 lines.push(`รายได้หลัก: ไม่ได้กรอก`);
+            } else if (c.appIncome <= 0 && totals.borrowerIncome > 0) {
+                lines.push(`รายได้หลัก: ไม่ได้กรอก (${match.summaryParen})`);
             } else {
                 lines.push(`รายได้หลัก: ${appIncText} (${match.summaryParen})`);
             }
